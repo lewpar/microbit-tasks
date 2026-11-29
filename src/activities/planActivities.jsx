@@ -2,7 +2,7 @@
 import { useMemo, useRef, useState } from "react";
 import Board from "../components/Board.jsx";
 import Flowchart, { FlowLegend } from "../components/Flowchart.jsx";
-import { CodeBox, Feedback, NextButton, OptionRow, Panel, RoundPills, cx, shuffle, useOnHide, useRounds, useRunner } from "../components/ui.jsx";
+import { Answer, CodeBox, Feedback, NextButton, OptionRow, Panel, RoundPills, RunBar, cx, shuffle, useOnHide, useRounds, useRunner } from "../components/ui.jsx";
 import { esc, psHl, PS_NONE } from "../lib/highlight.js";
 import { fcLayout } from "../lib/flowchart.js";
 import { ignoreCancel } from "../lib/microbit.js";
@@ -92,24 +92,26 @@ export function FlowTrace({ act, data, onDone, visible }) {
   return <>
     <FlowLegend />
     <RoundPills label={act.roundLabel} count={data.length} cur={r} solved={solved} onPick={load} />
+    {/* What's happening now, and the Yes / No at each decision. Done once traced, until it's started again */}
+    <Answer label={question} done={solved.has(r) && !running}>
+      <span className="yesno">
+        <button className="btn primary" type="button" disabled={!asking} onClick={() => reply(true)}>Yes</button>
+        <button className="btn" type="button" disabled={!asking} onClick={() => reply(false)}>No</button>
+      </span>
+    </Answer>
     <div className="split fc-split">
-      <div className="fcbox"><Flowchart layout={L} label={"Flowchart: " + rd.situation} active={active} activeEdge={edge} /></div>
+      <div className="side">
+        <div className="fcbox"><Flowchart layout={L} label={"Flowchart: " + rd.situation} active={active} activeEdge={edge} /></div>
+        <RunBar step={null} status={running ? "tracing" : solved.has(r) ? "traced" : null}>
+          <button className="btn primary" type="button" disabled={running} onClick={start}>▶ Start</button>
+        </RunBar>
+      </div>
       <div className="side">
         <Panel title="Situation"><p>{rd.situation}</p></Panel>
         <Board ref={board} />
-        <Panel title="Now">
-          <p>{question}</p>
-          <div className="controls">
-            <button className="btn primary" type="button" disabled={!asking} onClick={() => reply(true)}>Yes</button>
-            <button className="btn" type="button" disabled={!asking} onClick={() => reply(false)}>No</button>
-          </div>
-        </Panel>
       </div>
     </div>
-    <div className="controls">
-      <button className="btn primary" type="button" disabled={running} onClick={start}>▶ Start</button>
-      <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
-    </div>
+    <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
     <Feedback fb={fb} />
   </>;
 }
@@ -165,12 +167,11 @@ export function PseudoTrace({ act, data, onDone, visible }) {
       <CodeBox title="pseudocode" lines={rd.ps} highlight={psHl} cur={cur} />
       <div className="side">
         <Panel title="Given"><p>{rd.given}</p></Panel>
-        <Panel title="Your prediction">
-          <p>{rd.q}</p>
-          <OptionRow opts={rd.opts} marks={marks || {}} disabled={marks !== null} onPick={run} />
-        </Panel>
       </div>
     </div>
+    <Answer label={rd.q} done={marks !== null}>
+      <OptionRow opts={rd.opts} marks={marks || {}} disabled={marks !== null} onPick={run} />
+    </Answer>
     <Panel title="Trace table">
       <div className="trace-wrap">
         <table className="trace">
@@ -188,7 +189,7 @@ export function PseudoTrace({ act, data, onDone, visible }) {
         </table>
       </div>
     </Panel>
-    <div className="controls"><NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} /></div>
+    <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
     <Feedback fb={fb} />
   </>;
 }
@@ -255,10 +256,11 @@ export function PseudoTranslate({ act, data, onDone }) {
       </div>
       <CodeBox note="your translation" lines={preview.length ? (rd.head || []).concat(preview) : ["# choose a Python line for each pseudocode line"]} />
     </div>
-    <div className="controls">
-      <button className="btn primary" type="button" onClick={check}>Check</button>
-      <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
-    </div>
+    {/* The dropdowns are the answer; the strip holds the Check and its result */}
+    <Answer label="Choose the Python for each line of the plan, then check." done={solved.has(r)}>
+      {!solved.has(r) && <button className="btn primary" type="button" onClick={check}>Check</button>}
+    </Answer>
+    <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
     <Feedback fb={fb} />
   </>;
 }
@@ -325,10 +327,11 @@ export function PseudoCloze({ act, data, onDone }) {
         {showPy && <CodeBox note="the same plan in Python" lines={rd.py} />}
       </div>
     </div>
-    <div className="controls">
-      <button className="btn primary" type="button" onClick={check}>Check</button>
-      <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
-    </div>
+    {/* The blanks are the answer; the strip holds the Check and its result */}
+    <Answer label="Fill each blank so the plan meets the goal, then check." done={solved.has(r)}>
+      {!solved.has(r) && <button className="btn primary" type="button" onClick={check}>Check</button>}
+    </Answer>
+    <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
     <Feedback fb={fb} />
   </>;
 }

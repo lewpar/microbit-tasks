@@ -167,14 +167,40 @@ code, .mono { font-family: var(--f-mono); }
 .reqs b { flex: none; font: 600 .8rem var(--f-mono); color: var(--accent); padding-top: 2px; min-width: 2.2em; }
 
 /* ---------- activity ---------- */
-.act { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px; display: grid; gap: 14px; min-width: 0; }
-.act-head { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
-.act-head > div { flex: 1 1 300px; min-width: 0; }
+/* The activity frame (Activity in ui.jsx): header with the round control on the right, the question strip,
+   the body, and a footer with the solved count and Next. Empty places take no space. */
+.act { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px; display: grid; gap: 16px; min-width: 0; }
+.act-head { display: flex; align-items: flex-start; gap: 12px 20px; flex-wrap: wrap; }
+.act-title { flex: 1 1 340px; min-width: 0; }
 .act-tag { font: 600 .74rem var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .act-head h2 { font-size: clamp(1.6rem, 3vw, 2.1rem); font-weight: 800; letter-spacing: -.02em; line-height: 1.1; margin-top: 4px; }
-.status { margin-left: auto; font: 600 .74rem var(--f-mono); padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.act-head .brief { margin-top: 8px; color: var(--muted); }
+.act-side { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; margin-left: auto; }
+.act-nav:empty, .act-strip:empty, .act-foot:empty { display: none; }
+.status { font: 600 .74rem var(--f-mono); padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
 .status.done { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
 .brief { max-width: 72ch; }
+
+/* the question strip: the answer row, and the feedback beside it */
+.act-strip { display: grid; gap: 10px; padding: 14px 18px; border-radius: 14px; background: var(--accent-soft); }
+.act-strip:has(.answer-row.done) { background: var(--sunk); border: 1px solid var(--line); }
+.act-strip .feedback { max-width: none; }
+.answer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.answer-q { font-weight: 700; }
+.answer-row .optrow, .answer-row .opts { margin: 0; }
+.step-num { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font: 600 .8rem var(--f-mono); }
+.answer-row.done .step-num { background: var(--ok); color: #fff; }
+
+/* run controls under the code */
+.runbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.runbar-status { margin-left: auto; font: 600 .8rem var(--f-mono); color: var(--muted); }
+
+/* footer: how many rounds are solved, and Next */
+.act-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding-top: 14px; }
+.foot-count { order: 0; font-size: .9rem; color: var(--muted); }
+.act-foot .next-btn { order: 2; margin-left: auto; min-height: 44px; }
+.act-foot > :not(.foot-count):not(.next-btn) { order: 1; }
+.act-foot:not(:has(> :not([hidden]))) { display: none; }
 .split { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; align-items: start; }
 .side { display: grid; gap: 12px; min-width: 0; }
 
@@ -241,16 +267,22 @@ input[type="text"] { width: 11em; } input[type="number"] { width: 6em; }
 input[type="range"] { accent-color: var(--accent); width: min(220px, 100%); }
 .rounds { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .rounds .lbl { font-size: .9rem; font-weight: 700; margin-right: 2px; }
-.round-step { width: 40px; height: 40px; padding: 0; font-size: 1.2rem; line-height: 1; }
-.round-now { font: 600 .95rem var(--f-mono); min-width: 4.5em; text-align: center; font-variant-numeric: tabular-nums; }
-.round-now span { color: var(--muted); font-weight: 400; }
-.round-strip { display: flex; flex-wrap: wrap; gap: 0; align-items: center; margin-left: 6px; }
-.round-seg { width: 20px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; }
-.round-seg::before { content: ""; width: 15px; height: 6px; border-radius: 3px; background: var(--line); }
-.round-seg.ok::before { background: var(--ok); }
-.round-seg[aria-pressed="true"]::before { background: var(--accent); height: 8px; }
-.round-seg:hover::before { outline: 1px solid var(--accent); }
-.round-solved { font-size: .82rem; color: var(--muted); margin-left: 4px; }
+/* the round control in an activity's header: ‹ Program 3 of 15 › and a dot per round */
+.round-nav { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.round-box { display: flex; align-items: center; gap: 2px; border: 1px solid var(--line); border-radius: 12px; padding: 2px; background: var(--surface); }
+.round-step { width: 40px; height: 40px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--accent); font: 700 1.3rem var(--f-body); line-height: 1; cursor: pointer; }
+.round-step:hover:not(:disabled) { background: var(--accent-soft); }
+.round-step:disabled { color: var(--line); cursor: default; }
+.round-now { font: 400 .92rem var(--f-mono); padding: 0 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.round-now b { font-weight: 600; }
+.round-now span { color: var(--muted); }
+.round-dots { display: flex; flex-wrap: wrap; justify-content: flex-end; max-width: 260px; }
+.round-dot { width: 17px; height: 20px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; }
+.round-dot::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--line); }
+.round-dot.ok::before { background: var(--ok); }
+.round-dot[aria-pressed="true"]::before { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.round-dot:hover::before { outline: 1px solid var(--accent); outline-offset: 1px; }
+@media (max-width: 640px) { .act-side { align-items: flex-start; margin-left: 0; width: 100%; flex-direction: row-reverse; justify-content: space-between; } .round-nav { align-items: flex-start; } .round-dots { justify-content: flex-start; } }
 .pill { font: 600 .82rem var(--f-mono); border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 3px 12px; cursor: pointer; }
 .pill[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .pill.ok::after { content: " ✓"; color: var(--ok); }
@@ -461,6 +493,8 @@ table.trace { border-collapse: collapse; width: 100%; min-width: 420px; font: 13
 .optrow .btn { font-family: var(--f-mono); font-size: .85rem; }
 .optrow .btn.right { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
 .optrow .btn.wrong { background: var(--bad-soft); border-color: var(--bad); color: var(--bad); }
+/* Once answered, the marked options stay fully visible (only the unmarked ones fade) */
+.btn.right:disabled, .btn.wrong:disabled { opacity: 1; }
 
 /* loops lab */
 .tag.role-track { background: var(--accent-soft); color: var(--accent); }
@@ -544,3 +578,7 @@ ol.code li.cur[data-tip]:hover { background: var(--hl); }
 .theme-btn { font: 600 .8rem var(--f-mono); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; cursor: pointer; white-space: nowrap; }
 .theme-btn:hover { border-color: var(--accent); }
 @media print { .theme-btn { display: none !important; } }
+
+/* design A: pickActivities.jsx, choiceActivities.jsx, planActivities.jsx */
+.yesno { display: flex; gap: 8px; }
+.answer-row .fixes { min-width: 0; max-width: 100%; }

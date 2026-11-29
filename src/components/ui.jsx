@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createContext, forwardRef, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { hl, psHl } from "../lib/highlight.js";
 import { runner } from "../lib/microbit.js";
 import { CODE_HINT, useCodeLines } from "./Tooltip.jsx";
@@ -51,45 +52,109 @@ export const cx = (...c) => c.filter(Boolean).join(" ");
 
 /* ---------- pieces ---------- */
 
+/* ---------- the activity frame ----------
+   Every activity has the same places for the same controls:
+     header (top right)  the round control, "‹ Program 3 of 15 ›" with a dot per round   (RoundPills)
+     strip (under it)    the question, the answer controls and the feedback               (Answer, Feedback)
+     body                the code, the board and the panels, with run controls under the code (RunBar)
+     footer              "2 of 15 solved" and the Next button                            (NextButton)
+   Activities render these pieces wherever is convenient; each one puts itself in its place. */
+const ActivityFrame = createContext(null);
+
+// Renders children into one of the frame's places, or where they are when there's no frame (e.g. outside a lab)
+function InPlace({ el, children }) {
+  return el ? createPortal(children, el) : children;
+}
+
 export function Activity({ act, done, eyebrow, children }) {
+  const [nav, setNav] = useState(null), [strip, setStrip] = useState(null), [foot, setFoot] = useState(null);
+  const [round, setRound] = useState(null); // { cur, solved } from RoundPills, so Next knows whether this round is solved
+  const [answer, setAnswer] = useState(false); // an Answer is showing, so feedback goes in the strip beside it
+  const frame = { nav, strip, foot, round, setRound, answer, setAnswer };
   return (
     <article className="act" data-act={act.id}>
       <header className="act-head">
-        <div>
+        <div className="act-title">
           <p className="act-tag">{eyebrow || act.tag}</p>
           <h2>{act.title}</h2>
+          {act.brief && <p className="brief">{act.brief}</p>}
         </div>
-        <span className={cx("status", done && "done")}>{done ? "Done" : "To do"}</span>
+        <div className="act-side">
+          <span className={cx("status", done && "done")}>{done ? "Done" : "To do"}</span>
+          <div className="act-nav" ref={setNav} />
+        </div>
       </header>
-      {act.brief && <p className="brief">{act.brief}</p>}
-      {children}
+      <div className="act-strip" ref={setStrip} />
+      <ActivityFrame.Provider value={frame}>{children}</ActivityFrame.Provider>
+      <footer className="act-foot" ref={setFoot} />
     </article>
   );
 }
 
-// Which round is showing: ‹ 3 of 15 ›, with a strip that shows solved rounds and jumps straight to one
+// Which round is showing: ‹ Program 3 of 15 › in the header, a dot per round (green when solved) that jumps to it,
+// and "N of M solved" in the footer
 export function RoundPills({ label = "Round", count, cur, solved, onPick }) {
+  const frame = useContext(ActivityFrame);
   const name = label.toLowerCase();
+  useEffect(() => { if (frame) frame.setRound({ cur, solved, label }); }, [cur, solved, label]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <>
+    <InPlace el={frame && frame.nav}>
+      <nav className="round-nav" aria-label={label + "s"}>
+        <div className="round-box">
+          <button className="round-step" type="button" aria-label={`Previous ${name}`} disabled={cur === 0} onClick={() => onPick(cur - 1)}>‹</button>
+          <span className="round-now" aria-live="polite">{label} <b>{cur + 1}</b> <span>of {count}</span></span>
+          <button className="round-step" type="button" aria-label={`Next ${name}`} disabled={cur === count - 1} onClick={() => onPick(cur + 1)}>›</button>
+        </div>
+        <span className="round-dots">
+          {Array.from({ length: count }, (_, k) => (
+            <button key={k} type="button" className={cx("round-dot", solved.has(k) && "ok")} aria-pressed={k === cur}
+              aria-label={`${label} ${k + 1}${solved.has(k) ? ", solved" : ""}`} title={`${label} ${k + 1}`} onClick={() => onPick(k)} />
+          ))}
+        </span>
+      </nav>
+    </InPlace>
+    <InPlace el={frame && frame.foot}>
+      <span className="foot-count">{solved.size} of {count} solved</span>
+    </InPlace>
+  </>;
+}
+
+/* The question and how to answer it, in the strip under the header. step: the number in the circle;
+   done: the answer is locked in (the circle shows a tick and the strip goes quiet). Feedback joins it there. */
+export function Answer({ label, step = 1, done, children }) {
+  const frame = useContext(ActivityFrame);
+  useEffect(() => {
+    if (!frame) return undefined;
+    frame.setAnswer(true);
+    return () => frame.setAnswer(false);
+  }, [frame && frame.setAnswer]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="rounds" role="group" aria-label={label}>
-      <span className="lbl">{label}</span>
-      <button className="btn round-step" type="button" aria-label={`Previous ${name}`} disabled={cur === 0} onClick={() => onPick(cur - 1)}>‹</button>
-      <span className="round-now" aria-live="polite">{cur + 1} <span>of {count}</span></span>
-      <button className="btn round-step" type="button" aria-label={`Next ${name}`} disabled={cur === count - 1} onClick={() => onPick(cur + 1)}>›</button>
-      <span className="round-strip">
-        {Array.from({ length: count }, (_, k) => (
-          <button key={k} type="button" className={cx("round-seg", solved.has(k) && "ok")} aria-pressed={k === cur}
-            aria-label={`${label} ${k + 1}${solved.has(k) ? ", solved" : ""}`} title={`${label} ${k + 1}`} onClick={() => onPick(k)} />
-        ))}
-      </span>
-      <span className="round-solved">{solved.size} solved</span>
+    <InPlace el={frame && frame.strip}>
+      <div className={cx("answer-row", done && "done")}>
+        <span className="step-num" aria-hidden="true">{done ? "✓" : step}</span>
+        {label && <span className="answer-q">{label}</span>}
+        {children}
+      </div>
+    </InPlace>
+  );
+}
+
+// Run controls (Run, Step, Run to end, Start over …) in a bar under the code. status: e.g. "line 5 of 7"
+export function RunBar({ step = 2, status, children }) {
+  return (
+    <div className="runbar" role="group" aria-label="Run controls">
+      {step && <span className="step-num" aria-hidden="true">{step}</span>}
+      {children}
+      {status && <span className="runbar-status">{status}</span>}
     </div>
   );
 }
 
-// fb is null or { kind: "ok" | "bad" | "info", html }
+// fb is null or { kind: "ok" | "bad" | "info", html }. Next to the answer when the activity has one.
 export function Feedback({ fb }) {
-  return <p className={cx("feedback", fb && fb.kind)} aria-live="polite" dangerouslySetInnerHTML={{ __html: fb ? fb.html : "" }} />;
+  const frame = useContext(ActivityFrame);
+  const p = <p className={cx("feedback", fb && fb.kind)} aria-live="polite" dangerouslySetInnerHTML={{ __html: fb ? fb.html : "" }} />;
+  return <InPlace el={frame && frame.answer ? frame.strip : null}>{p}</InPlace>;
 }
 
 export function Serial({ lines, className = "serial" }) {
@@ -159,9 +224,19 @@ export function Panel({ title, className, children }) {
   return <div className={cx("panel", className)}>{title && <p className="panel-title">{title}</p>}{children}</div>;
 }
 
-export function NextButton({ show, label, onClick }) {
-  return <button className="btn" type="button" hidden={!show} onClick={onClick}>{label}</button>;
-}
+// On to the next round, in the footer. It's the main button once this round is solved, and a quiet skip before that.
+// label defaults to "Next <round> →" from the round control ("Next program →"); ref reaches the button, e.g. to focus it.
+export const NextButton = forwardRef(function NextButton({ show, label, onClick }, ref) {
+  const frame = useContext(ActivityFrame);
+  const round = frame && frame.round;
+  const solved = round && round.solved.has(round.cur);
+  const text = label || `Next ${round && round.label ? round.label.toLowerCase() : "round"} →`;
+  return (
+    <InPlace el={frame && frame.foot}>
+      <button ref={ref} className={cx("btn", "next-btn", solved && "primary")} type="button" hidden={!show} onClick={onClick}>{text}</button>
+    </InPlace>
+  );
+});
 
 // A row of answer buttons that lock after an answer: marks maps option index → "right" | "wrong".
 export function OptionRow({ opts, marks = {}, disabled, onPick, className = "optrow", html }) {

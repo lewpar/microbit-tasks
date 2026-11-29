@@ -2,7 +2,7 @@
    BugHunt (Python bug, then the fix) and PseudoBug (the same for a pseudocode plan). */
 import { useMemo, useRef, useState } from "react";
 import Board, { playOut } from "../components/Board.jsx";
-import { CodeBox, CodeView, Feedback, NextButton, OptionRow, Panel, RoundPills, Serial, shuffle, useRounds, useRunner } from "../components/ui.jsx";
+import { Answer, CodeBox, CodeView, Feedback, NextButton, OptionRow, Panel, RoundPills, shuffle, useRounds, useRunner } from "../components/ui.jsx";
 import { esc, psHl } from "../lib/highlight.js";
 import { tone, ignoreCancel } from "../lib/microbit.js";
 import { MB_HEAD } from "../lib/python.js";
@@ -49,7 +49,8 @@ export function LinePick({ act, data, onDone }) {
         </Panel>
       </div>
     </div>
-    <div className="controls"><NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} /></div>
+    {/* Clicking the lines is the answer, so there's no separate question strip */}
+    <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
     <Feedback fb={fb} />
   </>;
 }
@@ -75,16 +76,18 @@ function useBugRound(data, onDone, linesOf) {
   return { r, solved, solve, last, rd, bug, shown, found, setFound, wrongLine, setWrongLine, fixed, setFixed, marks, setMarks, fb, setFb, flashKey, setFlashKey, order, reset };
 }
 
+// Once the bug's line is found, the fixes go in the question strip (clicking the line was step 1)
 function FixOptions({ B, html, onChoose }) {
   if (!B.found) return null;
   return (
-    <div className="fixes">
-      <p className="panel-title">Replace line {B.bug} with:</p>
-      <OptionRow className="q-opts" opts={B.order.map(i => B.rd.fixes[i])} html={html}
-        marks={Object.fromEntries(Object.entries(B.marks).map(([i, m]) => [B.order.indexOf(+i), m]))}
-        disabled={j => B.fixed && B.marks[B.order[j]] !== "right"}
-        onPick={j => onChoose(B.order[j])} />
-    </div>
+    <Answer label={`Replace line ${B.bug} with:`} step={2} done={B.fixed}>
+      <div className="fixes">
+        <OptionRow className="q-opts" opts={B.order.map(i => B.rd.fixes[i])} html={html}
+          marks={Object.fromEntries(Object.entries(B.marks).map(([i, m]) => [B.order.indexOf(+i), m]))}
+          disabled={j => B.fixed && B.marks[B.order[j]] !== "right"}
+          onPick={j => onChoose(B.order[j])} />
+      </div>
+    </Answer>
   );
 }
 
@@ -132,7 +135,7 @@ export function BugHunt({ act, data, onDone }) {
       </div>
     </div>
     <FixOptions B={B} onChoose={choose} />
-    <div className="controls"><NextButton show={!B.last} label={act.nextLabel} onClick={() => load(B.r + 1)} /></div>
+    <NextButton show={!B.last} label={act.nextLabel} onClick={() => load(B.r + 1)} />
     <Feedback fb={B.fb} />
   </>;
 }
@@ -179,7 +182,7 @@ export function PseudoBug({ act, data, onDone }) {
       </div>
     </div>
     <FixOptions B={B} html={psHl} onChoose={choose} />
-    <div className="controls"><NextButton show={!B.last} label={act.nextLabel} onClick={() => B.reset(B.r + 1)} /></div>
+    <NextButton show={!B.last} label={act.nextLabel} onClick={() => B.reset(B.r + 1)} />
     <Feedback fb={B.fb} />
   </>;
 }

@@ -2,7 +2,7 @@
    HowMany (type a count), StopOrNot (stops / forever / never) and Predict (pick the output). */
 import { useMemo, useRef, useState } from "react";
 import Board from "../components/Board.jsx";
-import { CodeBox, Feedback, NextButton, OptionRow, Panel, RoundPills, Serial, Vars, shuffle, useOnHide, useRounds, useRunner, useSerial } from "../components/ui.jsx";
+import { Answer, CodeBox, Feedback, NextButton, OptionRow, Panel, RoundPills, RunBar, Serial, Vars, shuffle, useOnHide, useRounds, useRunner, useSerial } from "../components/ui.jsx";
 import { esc } from "../lib/highlight.js";
 import { MB_HEAD, execute, pyRepr } from "../lib/python.js";
 import { CANCEL } from "../lib/microbit.js";
@@ -76,14 +76,16 @@ export function HowMany({ act, data, onDone, visible }) {
         <Panel title="Serial"><Serial lines={P.serial.lines} /></Panel>
       </div>
     </div>
-    <div className="guess-row">
-      <label htmlFor={gid}>The body runs</label>
-      <input type="number" id={gid} ref={input} min="0" max="100" placeholder="?" value={guess} disabled={locked}
-        onChange={e => setGuess(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !locked) run(); }} />
-      <span>times</span>
-      <button className="btn primary" type="button" disabled={locked} onClick={run}>Lock in &amp; run</button>
-      <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
-    </div>
+    <Answer done={locked}>
+      <span className="guess-row">
+        <label htmlFor={gid}>The body runs</label>
+        <input type="number" id={gid} ref={input} min="0" max="100" placeholder="?" value={guess} disabled={locked}
+          onChange={e => setGuess(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !locked) run(); }} />
+        <span>times</span>
+      </span>
+      {!locked && <button className="btn primary" type="button" onClick={run}>Lock in &amp; run</button>}
+    </Answer>
+    <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
     <Feedback fb={fb} />
   </>;
 }
@@ -133,9 +135,10 @@ export function StopOrNot({ act, data, onDone, visible }) {
         <Panel title="Serial"><Serial lines={P.serial.lines} /></Panel>
       </div>
     </div>
-    <p className="panel-title">This loop…</p>
-    <OptionRow opts={STOP_OPTS} marks={marks || {}} disabled={marks !== null} onPick={choose} />
-    <div className="controls"><NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} /></div>
+    <Answer label="This loop…" done={marks !== null}>
+      <OptionRow opts={STOP_OPTS} marks={marks || {}} disabled={marks !== null} onPick={choose} />
+    </Answer>
+    <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
     <Feedback fb={fb} />
   </>;
 }
@@ -232,17 +235,14 @@ export function Predict({ act, data, onDone, visible }) {
     <div className="split">
       <div className="side">
         <CodeBox lines={lines} cur={P.cur} conds={P.conds} />
-        <div>
-          <p className="panel-title">{rd.q || "What is printed?"}</p>
-          <OptionRow opts={order.map(i => rd.opts[i])} marks={Object.fromEntries(order.map((i, j) => [j, (marks || {})[i]]).filter(([, v]) => v))}
-            disabled={marks !== null} onPick={j => choose(order[j])} />
-        </div>
-        <div className="controls">
-          {answered && !stepping && <button className="btn" type="button" onClick={stepThrough}>Step through ▸</button>}
-          {stepping && <button className="btn primary" type="button" onClick={nextStep}>Next step ▸</button>}
-          {stepping && <button className="btn" type="button" onClick={() => { endStepping(); P.R.stop(); }}>Stop</button>}
-          <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
-        </div>
+        {/* Stepping through opens once the answer is in */}
+        {answered && (
+          <RunBar status={stepping && P.cur ? `line ${P.cur} of ${lines.length}` : null}>
+            {!stepping && <button className="btn" type="button" onClick={stepThrough}>Step through ▸</button>}
+            {stepping && <button className="btn primary" type="button" onClick={nextStep}>Next step ▸</button>}
+            {stepping && <button className="btn" type="button" onClick={() => { endStepping(); P.R.stop(); }}>Stop</button>}
+          </RunBar>
+        )}
       </div>
       <div className="side">
         <Board ref={P.board} />
@@ -250,6 +250,11 @@ export function Predict({ act, data, onDone, visible }) {
         <Panel title="Serial"><Serial lines={P.serial.lines} /></Panel>
       </div>
     </div>
+    <Answer label={rd.q || "What is printed?"} done={marks !== null}>
+      <OptionRow opts={order.map(i => rd.opts[i])} marks={Object.fromEntries(order.map((i, j) => [j, (marks || {})[i]]).filter(([, v]) => v))}
+        disabled={marks !== null} onPick={j => choose(order[j])} />
+    </Answer>
+    <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
     {rows.length > 0 && <Panel title="Trace table">
       <div className="trace-wrap trace-scroll">
         <table className="trace">

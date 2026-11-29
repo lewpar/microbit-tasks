@@ -2,7 +2,7 @@
    (scripted, not run through python.js) ported from the original page. */
 import { useEffect, useRef, useState } from "react";
 import Board, { playOut } from "../../components/Board.jsx";
-import { CodeBox, Feedback, NextButton, Panel, RoundPills, Serial, Vars, cx, shuffle, useOnHide, useRounds, useRunner, useSerial } from "../../components/ui.jsx";
+import { Answer, CodeBox, Feedback, NextButton, Panel, RoundPills, RunBar, Serial, Vars, cx, shuffle, useOnHide, useRounds, useRunner, useSerial } from "../../components/ui.jsx";
 import { Quiz } from "../../activities/index.js";
 import { esc } from "../../lib/highlight.js";
 import { ignoreCancel } from "../../lib/microbit.js";
@@ -78,22 +78,29 @@ function V1Act({ act, onDone, visible }) {
   const gid = act.id + "-guess";
   return <>
     <RoundPills label={act.roundLabel} count={V1.length} cur={r} solved={solved} onPick={load} />
+    <Answer done={locked}>
+      <label htmlFor={gid} className="answer-q">It will scroll</label>
+      <input type="text" id={gid} ref={input} autoComplete="off" placeholder="your answer" value={guess} disabled={locked}
+        onChange={e => setGuess(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !locked) lock(); }} />
+      {!locked && <button className="btn primary" type="button" onClick={lock}>Lock in</button>}
+    </Answer>
     <div className="split">
-      <CodeBox lines={p.lines} cur={cur} />
+      <div className="side">
+        <CodeBox lines={p.lines} cur={cur} />
+        {/* Stepping opens once the prediction is locked in */}
+        {locked && (
+          <RunBar status={finished ? "finished" : cur ? `line ${cur} of ${p.lines.length}` : null}>
+            <button className="btn primary" type="button" disabled={!stepping} onClick={stepOnce}>Step ▸</button>
+            <button className="btn" type="button" disabled={!stepping} onClick={runToEnd}>Run to end</button>
+          </RunBar>
+        )}
+      </div>
       <div className="side">
         <Board ref={board} />
         <Panel title="Variables"><Vars {...vars} /></Panel>
       </div>
     </div>
-    <div className="controls">
-      <label htmlFor={gid}>It will scroll</label>
-      <input type="text" id={gid} ref={input} autoComplete="off" placeholder="your answer" value={guess} disabled={locked}
-        onChange={e => setGuess(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !locked) lock(); }} />
-      <button className="btn primary" type="button" disabled={locked} onClick={lock}>Lock in</button>
-      <button className="btn" type="button" disabled={!stepping} onClick={stepOnce}>Step ▸</button>
-      <button className="btn" type="button" disabled={!stepping} onClick={runToEnd}>Run to end</button>
-      <NextButton show={finished && !last} label={act.nextLabel} onClick={() => load(r + 1)} />
-    </div>
+    <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
     <Feedback fb={fb} />
   </>;
 }
@@ -172,7 +179,13 @@ function V2Act({ onDone, visible }) {
 
   return <>
     <div className="split">
-      <CodeBox lines={gen.lines} cur={cur} flash={flash} note={seq.length ? `wait_time used ${seq.length}×` : ""} />
+      <div className="side">
+        <CodeBox lines={gen.lines} cur={cur} flash={flash} note={seq.length ? `wait_time used ${seq.length}×` : ""} />
+        {/* A sandbox with no question, so the run bar has no step number */}
+        <RunBar step={null} status={playing ? "playing…" : played ? "finished" : null}>
+          <button className="btn primary" type="button" onClick={play}>{playing ? "■ Stop" : "▶ Play"}</button>
+        </RunBar>
+      </div>
       <div className="side">
         <Board ref={board} />
         <Panel title="Goal: spin the arrow clockwise">
@@ -196,7 +209,6 @@ function V2Act({ onDone, visible }) {
       <label htmlFor="v2-wait">wait_time</label>
       <input type="range" id="v2-wait" min="200" max="2000" step="100" value={wait} onChange={e => slide(+e.target.value)} />
       <span className="mono">{wait} ms</span>
-      <button className="btn primary" type="button" onClick={play}>{playing ? "■ Stop" : "▶ Play"}</button>
     </div>
     <Feedback fb={fb} />
   </>;
@@ -209,7 +221,7 @@ function V3Act({ onDone }) { return <Quiz data={V3} onDone={onDone} />; }
 function F1Act({ act, onDone, visible }) {
   const R = useRunner();
   const board = useRef(null);
-  const { r, setR, solved, solve } = useRounds(F1.length, onDone);
+  const { r, setR, solved, solve, last } = useRounds(F1.length, onDone);
   const [guess, setGuess] = useState("");
   const [locked, setLocked] = useState(false);
   const [running, setRunning] = useState(false);
@@ -271,8 +283,24 @@ function F1Act({ act, onDone, visible }) {
 
   return <>
     <RoundPills label={act.roundLabel} count={F1.length} cur={r} solved={solved} onPick={load} />
+    <Answer done={locked}>
+      <label htmlFor="f1-guess" className="answer-q">Hearts</label>
+      <input type="number" id="f1-guess" ref={input} min="0" max="20" placeholder="?" value={guess} disabled={locked}
+        onChange={e => setGuess(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !locked) lock(); }} />
+      {!locked && <button className="btn primary" type="button" onClick={lock}>Lock in</button>}
+    </Answer>
     <div className="split">
-      <CodeBox lines={p.lines} cur={cur} />
+      <div className="side">
+        <CodeBox lines={p.lines} cur={cur} />
+        {/* Running opens once the guess is locked in */}
+        {locked && (
+          <RunBar status={running ? "running…" : solved.has(r) ? "finished" : null}>
+            <button className="btn primary" type="button" disabled={running} onClick={run}>▶ Run</button>
+            <label htmlFor="f1-speed">Speed</label>
+            <select id="f1-speed" value={speed} onChange={e => setSpeed(e.target.value)}><option value="1">Normal</option><option value="2.2">Slow</option></select>
+          </RunBar>
+        )}
+      </div>
       <div className="side">
         <Board ref={board} />
         <Panel title="Call stack: who called whom">
@@ -281,15 +309,7 @@ function F1Act({ act, onDone, visible }) {
         <Panel className="stat"><span>Hearts shown</span><strong>{hearts}</strong></Panel>
       </div>
     </div>
-    <div className="controls">
-      <label htmlFor="f1-guess">Hearts</label>
-      <input type="number" id="f1-guess" ref={input} min="0" max="20" placeholder="?" value={guess} disabled={locked}
-        onChange={e => setGuess(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !locked) lock(); }} />
-      <button className="btn primary" type="button" disabled={locked} onClick={lock}>Lock in</button>
-      <button className="btn" type="button" disabled={!locked || running} onClick={run}>▶ Run</button>
-      <label htmlFor="f1-speed">Speed</label>
-      <select id="f1-speed" value={speed} onChange={e => setSpeed(e.target.value)}><option value="1">Normal</option><option value="2.2">Slow</option></select>
-    </div>
+    <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
     <Feedback fb={fb} />
   </>;
 }
@@ -345,7 +365,13 @@ function F2Act({ onDone, visible }) {
 
   return <>
     <div className="split">
-      <CodeBox lines={F2_HEAD.concat(calls.map(c => `flash_icon(Image.${c.icon}, ${c.delay})`))} cur={cur} />
+      <div className="side">
+        <CodeBox lines={F2_HEAD.concat(calls.map(c => `flash_icon(Image.${c.icon}, ${c.delay})`))} cur={cur} />
+        {/* A sandbox with no question, so the run bar has no step number */}
+        <RunBar step={null} status={running ? "running…" : played ? "finished" : null}>
+          <button className="btn primary" type="button" onClick={run}>{running ? "■ Stop" : "▶ Run"}</button>
+        </RunBar>
+      </div>
       <div className="side">
         <Board ref={board} />
         <Panel title="Inside flash_icon right now"><Vars {...vars} /></Panel>
@@ -363,7 +389,6 @@ function F2Act({ onDone, visible }) {
       <label htmlFor="f2-delay">delay</label>
       <select id="f2-delay" value={delay} onChange={e => setDelay(e.target.value)}>{["200", "500", "1000"].map(o => <option key={o}>{o}</option>)}</select>
       <button className="btn" type="button" onClick={addCall}>Add call</button>
-      <button className="btn primary" type="button" onClick={run}>{running ? "■ Stop" : "▶ Run"}</button>
     </div>
     <div className="calls">
       {calls.map((c, k) => (
@@ -424,6 +449,12 @@ function F3Act({ act, onDone }) {
   }
 
   return <>
+    <Answer done={answered}>
+      <label htmlFor="f3-guess" className="answer-q">result =</label>
+      <input type="text" id="f3-guess" ref={input} autoComplete="off" placeholder="value" value={guess} disabled={answered}
+        onChange={e => setGuess(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !answered) { e.preventDefault(); check(); } }} />
+      {!answered && <button className="btn primary" type="button" onClick={check}>Check</button>}
+    </Answer>
     <div className="split">
       <CodeBox lines={lines} cur={cur} note={`${Math.min(score, F3_GOAL)}/${F3_GOAL} correct`} />
       <div className="side">
@@ -433,13 +464,8 @@ function F3Act({ act, onDone }) {
         </Panel>
       </div>
     </div>
-    <div className="controls">
-      <label htmlFor="f3-guess">result =</label>
-      <input type="text" id="f3-guess" ref={input} autoComplete="off" placeholder="value" value={guess} disabled={answered}
-        onChange={e => setGuess(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !answered) { e.preventDefault(); check(); } }} />
-      <button className="btn primary" type="button" disabled={answered} onClick={check}>Check</button>
-      <button className="btn" type="button" ref={nextBtn} hidden={!answered} onClick={next}>{act.nextLabel}</button>
-    </div>
+    {/* Calls never run out, so Next only appears once this one is answered (no skipping to an easier one) */}
+    <NextButton ref={nextBtn} show={answered} label={act.nextLabel} onClick={next} />
     <Feedback fb={fb} />
   </>;
 }
@@ -448,7 +474,7 @@ function F3Act({ act, onDone }) {
 function F4Act({ act, onDone }) {
   const R = useRunner();
   const board = useRef(null);
-  const { r, setR, solved, solve } = useRounds(F4.length, onDone);
+  const { r, setR, solved, solve, last } = useRounds(F4.length, onDone);
   const deal = k => shuffle(F4[k].sol.concat(Object.keys(F4[k].traps)));
   const [bank, setBank] = useState(() => deal(0));
   const [target, setTarget] = useState([]);
@@ -491,22 +517,22 @@ function F4Act({ act, onDone }) {
           {bank.map((t, k) => <button key={k} type="button" className="pline" onClick={() => toTarget(k)}>{t}</button>)}
         </div>
       </div>
-      <div>
+      <div className="side">
         <p className="panel-title">Your program</p>
         <div className="plist target">
           <div className="pline fixed">from microbit import *</div>
           {target.map((t, k) => <button key={k} type="button" className={cx("pline", k === bad && "wrongline")} onClick={() => toBank(k)}>{t}</button>)}
         </div>
+        {/* The answer is the program itself, so there's no question strip: checking runs it, from under the program */}
+        <RunBar step={null}>
+          <button className="btn primary" type="button" onClick={check}>Check &amp; run</button>
+          <button className="btn" type="button" onClick={() => load(r)}>Start again</button>
+        </RunBar>
+        <Feedback fb={fb} />
+        <Board ref={board} />
       </div>
     </div>
-    <div className="split">
-      <div className="controls">
-        <button className="btn primary" type="button" onClick={check}>Check &amp; run</button>
-        <button className="btn" type="button" onClick={() => load(r)}>Start again</button>
-      </div>
-      <Board ref={board} />
-    </div>
-    <Feedback fb={fb} />
+    <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
   </>;
 }
 
@@ -549,14 +575,13 @@ function E1Act({ act, onDone, visible }) {
   const [cur, setCur] = useState(0);
   const [loops, setLoops] = useState(0);
   const [fb, setFb] = useState(null);
-  const [showNext, setShowNext] = useState(false);
   const p = E1[r];
   const lines = ["from microbit import *", ""].concat(p.lines.map((l, k) => "    ".repeat(ind[k]) + l.t));
 
   useEffect(() => { board.current.show("HAPPY"); }, []);
   function stop() { R.stop(); setRunning(false); setCur(0); }
   function load(k) {
-    stop(); setR(k); setInd(E1[k].lines.map(l => l.ind)); setNever([]); setShowNext(false);
+    stop(); setR(k); setInd(E1[k].lines.map(l => l.ind)); setNever([]);
     serial.clear(); setLoops(0); board.current.clear(); setFb(null);
   }
   useOnHide(visible, () => { if (running) stop(); });
@@ -589,7 +614,7 @@ function E1Act({ act, onDone, visible }) {
       if (reported) return; reported = true;
       if (matched) {
         setFb({ kind: "ok", html: "<strong>That does what the goal says.</strong> " + (!last ? "Try the next program." : "All programs fixed.") });
-        solve(r); setShowNext(!last);
+        solve(r);
       } else {
         setFb({ kind: "info", html: "<strong>It runs, but it doesn't match the goal yet.</strong> " + p.hint });
       }
@@ -638,7 +663,14 @@ function E1Act({ act, onDone, visible }) {
   return <>
     <RoundPills label={act.roundLabel} count={E1.length} cur={r} solved={solved} onPick={load} />
     <div className="split">
-      <CodeBox lines={lines} cur={cur} prefix={prefix} lineClass={lineClass} tags={tags} />
+      <div className="side">
+        <CodeBox lines={lines} cur={cur} prefix={prefix} lineClass={lineClass} tags={tags} />
+        {/* The answer is the fixed code itself, so there's no question strip */}
+        <RunBar step={null} status={running ? "running…" : null}>
+          <button className="btn primary" type="button" disabled={running} onClick={run}>▶ Run</button>
+          <button className="btn" type="button" disabled={!running} onClick={stop}>■ Stop</button>
+        </RunBar>
+      </div>
       <div className="side">
         <Board ref={board} />
         <Panel title="Goal"><p>{p.goal}</p></Panel>
@@ -646,11 +678,7 @@ function E1Act({ act, onDone, visible }) {
         <Panel title="Serial"><Serial lines={serial.lines} /></Panel>
       </div>
     </div>
-    <div className="controls">
-      <button className="btn primary" type="button" disabled={running} onClick={run}>▶ Run</button>
-      <button className="btn" type="button" disabled={!running} onClick={stop}>■ Stop</button>
-      <NextButton show={showNext} label={act.nextLabel} onClick={() => load(r + 1)} />
-    </div>
+    <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
     <Feedback fb={fb} />
   </>;
 }
@@ -666,7 +694,6 @@ function E2Act({ act, onDone, visible }) {
   const [cur, setCur] = useState(0);
   const [vars, setVars] = useState(NO_VARS);
   const [fb, setFb] = useState(null);
-  const [showNext, setShowNext] = useState(false);
   const input = useRef(null), busy = useRef(false);
   const p = E2[r];
   const lines = ["from microbit import *", "", `count = ${p.start}`, "while True:", `    count = count + ${p.step}`, `    if count ${p.op} ${p.limit}:`, "        print(count)", "    else:", "        break", 'display.scroll("Done")'];
@@ -674,7 +701,7 @@ function E2Act({ act, onDone, visible }) {
   function load(k) {
     R.stop(); busy.current = false; setR(k);
     serial.clear(); setVars(NO_VARS); setCur(0); board.current.clear(); setFb(null);
-    setGuess(""); setLocked(false); setShowNext(false);
+    setGuess(""); setLocked(false);
   }
   useOnHide(visible, () => { if (busy.current) load(r); });
 
@@ -703,13 +730,18 @@ function E2Act({ act, onDone, visible }) {
       const how = `count went ${p.start === 0 ? "" : "from " + p.start + " "}up by ${p.step} each time round. <code>count ${opTxt} ${p.limit}</code> first became False when count reached ${count}, so the loop printed up to ${lastPrinted} and then hit <code>break</code>.` +
         (p.op === "<=" ? ` With <code>&lt;=</code>, ${p.limit} itself still counts.` : count === p.limit ? ` With <code>&lt;</code>, ${p.limit} itself is never printed.` : "");
       setFb({ kind: right ? "ok" : "bad", html: (right ? "<strong>Correct.</strong> " : `<strong>The last number was ${lastPrinted}.</strong> `) + how });
-      setShowNext(!last);
     } catch (e) { ignoreCancel(e); return; }
     busy.current = false;
   }
 
   return <>
     <RoundPills label={act.roundLabel} count={E2.length} cur={r} solved={solved} onPick={load} />
+    <Answer done={locked}>
+      <label htmlFor="e2-guess" className="answer-q">Last number printed</label>
+      <input type="number" id="e2-guess" ref={input} min="0" max="20" placeholder="?" value={guess} disabled={locked}
+        onChange={e => setGuess(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !locked) lockRun(); }} />
+      {!locked && <button className="btn primary" type="button" onClick={lockRun}>Lock in &amp; run</button>}
+    </Answer>
     <div className="split">
       <CodeBox lines={lines} cur={cur} />
       <div className="side">
@@ -718,13 +750,7 @@ function E2Act({ act, onDone, visible }) {
         <Panel title="Serial"><Serial lines={serial.lines} /></Panel>
       </div>
     </div>
-    <div className="controls">
-      <label htmlFor="e2-guess">Last number printed</label>
-      <input type="number" id="e2-guess" ref={input} min="0" max="20" placeholder="?" value={guess} disabled={locked}
-        onChange={e => setGuess(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !locked) lockRun(); }} />
-      <button className="btn primary" type="button" disabled={locked} onClick={lockRun}>Lock in &amp; run</button>
-      <NextButton show={showNext} label={act.nextLabel} onClick={() => load(r + 1)} />
-    </div>
+    <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
     <Feedback fb={fb} />
   </>;
 }
@@ -826,7 +852,13 @@ function E3Act({ onDone, visible }) {
 
   return <>
     <div className="split">
-      <CodeBox lines={lines} cur={cur} note={running ? "running" : "stopped"} />
+      <div className="side">
+        <CodeBox lines={lines} cur={cur} />
+        {/* A sandbox with no question: the program runs by itself, these just stop and restart it */}
+        <RunBar step={null} status={running ? "running…" : "stopped"}>
+          <button className="btn" type="button" onClick={() => (running ? stop() : loop())}>{running ? "■ Stop program" : "▶ Start program"}</button>
+        </RunBar>
+      </div>
       <div className="side">
         <Board ref={board} onButton={press} held={held} />
         <Panel className="stat"><span>Times round the loop <small>(slowed down)</small></span><strong>{loops}</strong></Panel>
@@ -844,7 +876,6 @@ function E3Act({ onDone, visible }) {
       <select id="e3-times" value={times} onChange={e => pick("times", e.target.value)}>{E3_TIMES.map(o => <option key={o}>{o}</option>)}</select>
       <label htmlFor="e3-msg">) · scroll</label>
       <select id="e3-msg" value={msg} onChange={e => pick("msg", e.target.value)}>{E3_MSGS.map(o => <option key={o}>{o}</option>)}</select>
-      <button className="btn" type="button" onClick={() => (running ? stop() : loop())}>{running ? "■ Stop program" : "▶ Start program"}</button>
     </div>
     <Feedback fb={fb} />
   </>;

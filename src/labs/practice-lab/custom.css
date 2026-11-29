@@ -4,8 +4,8 @@
 ol.code li .indent-btn ~ .ln, ol.code li .indent-pad ~ .ln { position: relative; }
 ol.code li.cur .indent-btn ~ .ln::before, ol.code li.cur .indent-pad ~ .ln::before { left: 0; }
 
-/* f4: the check buttons and the board side by side under the puzzle */
-.act[data-act="f4"] .split { align-items: center; }
+/* f4: the column grid already spaces the title from the program list */
+.act[data-act="f4"] .parsons .side .panel-title { margin-bottom: 0; }
 
 /* v2: the wait_time slider */
 .act[data-act="v2"] input[type="range"] { accent-color: var(--accent); }

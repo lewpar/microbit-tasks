@@ -4,7 +4,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import Board, { playOut } from "../components/Board.jsx";
 import Flowchart from "../components/Flowchart.jsx";
 import { CodeBlock } from "../components/Tooltip.jsx";
-import { CodeBox, Feedback, NextButton, RoundPills, cx, shuffle, useOnHide, useRounds, useRunner } from "../components/ui.jsx";
+import { Answer, CodeBox, Feedback, NextButton, RoundPills, cx, shuffle, useOnHide, useRounds, useRunner } from "../components/ui.jsx";
 import { psHl } from "../lib/highlight.js";
 import { fcLayout, fcNorm } from "../lib/flowchart.js";
 import { ignoreCancel, tone } from "../lib/microbit.js";
@@ -47,6 +47,8 @@ export function FlowBuild({ act, data, extra, onDone }) {
   }
   // The chart colours a blank green or red once checked, like its dropdown
   const states = Object.fromEntries(rd.blanks.map((b, i) => [b, marks[i]]).filter(([, s]) => s));
+  // Every blank marked right: the answer is in, so the dropdowns lock and Check goes
+  const allRight = rd.blanks.every((_, i) => marks[i] === "right");
 
   return <>
     <RoundPills label={act.roundLabel} count={data.length} cur={r} solved={solved} onPick={load} />
@@ -54,25 +56,25 @@ export function FlowBuild({ act, data, extra, onDone }) {
       <CodeBox lines={rd.code} />
       <div className="fcbox"><Flowchart layout={L} label="Flowchart with blanks" blanks={blanks} states={states} /></div>
     </div>
-    <div className="fc-picks">
-      {rd.blanks.map((b, i) => {
-        const sid = `${act.id}-pick-${i}`;
-        return (
-          <div key={`${loadKey}-${i}`} className={cx("fc-pick", marks[i])}>
-            <label htmlFor={sid}><span className="sr-only">Blank </span>{LETTERS[i]}</label>
-            <select id={sid} value={picks[i] || ""}
-              onChange={e => { const v = e.target.value; setPicks(p => ({ ...p, [i]: v })); setMarks(m => ({ ...m, [i]: "" })); }}>
-              <option value="">Choose…</option>
-              {pool.map(p => <option key={p}>{p}</option>)}
-            </select>
-          </div>
-        );
-      })}
-    </div>
-    <div className="controls">
-      <button className="btn primary" type="button" onClick={check}>Check</button>
-      <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
-    </div>
+    <Answer label="Fill each blank" done={allRight}>
+      <div className="fc-picks">
+        {rd.blanks.map((b, i) => {
+          const sid = `${act.id}-pick-${i}`;
+          return (
+            <div key={`${loadKey}-${i}`} className={cx("fc-pick", marks[i])}>
+              <label htmlFor={sid}><span className="sr-only">Blank </span>{LETTERS[i]}</label>
+              <select id={sid} value={picks[i] || ""} disabled={allRight}
+                onChange={e => { const v = e.target.value; setPicks(p => ({ ...p, [i]: v })); setMarks(m => ({ ...m, [i]: "" })); }}>
+                <option value="">Choose…</option>
+                {pool.map(p => <option key={p}>{p}</option>)}
+              </select>
+            </div>
+          );
+        })}
+      </div>
+      {!allRight && <button className="btn primary" type="button" onClick={check}>Check</button>}
+    </Answer>
+    <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
     <Feedback fb={fb} />
   </>;
 }
@@ -111,7 +113,7 @@ function useMatchRounds(data, onDone, fallback) {
       setFb({ kind: "bad", html: "<strong>Not that one.</strong> " + ((rd.hints && rd.hints[i]) || fallback) });
     }
   }
-  return { ...rounds, rd, marks, fb, loadKey, load, pick };
+  return { ...rounds, rd, marks, fb, loadKey, load, pick, found: Object.values(marks).includes("right") };
 }
 
 export function FlowMatch({ act, data, extra, onDone }) {
@@ -123,7 +125,9 @@ export function FlowMatch({ act, data, extra, onDone }) {
       <div className="fcbox"><Flowchart layout={L} label="Flowchart to match" /></div>
       <CodeOptions rd={M.rd} loadKey={M.loadKey} marks={M.marks} onPick={M.pick} />
     </div>
-    <div className="controls"><NextButton show={!M.last} label={act.nextLabel} onClick={() => M.load(M.r + 1)} /></div>
+    {/* The options are whole programs, too big for the strip: they stay beside the chart and the strip asks the question */}
+    <Answer label="Which program matches the flowchart?" done={M.found} />
+    <NextButton show={!M.last} label={act.nextLabel} onClick={() => M.load(M.r + 1)} />
     <Feedback fb={M.fb} />
   </>;
 }
@@ -142,7 +146,8 @@ export function PseudoMatch({ act, data, onDone }) {
       <CodeBox title="pseudocode" lines={M.rd.ps} highlight={psHl} />
       <CodeOptions rd={M.rd} loadKey={M.loadKey} marks={M.marks} onPick={M.pick} />
     </div>
-    <div className="controls"><NextButton show={!M.last} label={act.nextLabel} onClick={() => M.load(M.r + 1)} /></div>
+    <Answer label="Which Python matches the pseudocode?" done={M.found} />
+    <NextButton show={!M.last} label={act.nextLabel} onClick={() => M.load(M.r + 1)} />
     <Feedback fb={M.fb} />
   </>;
 }
@@ -193,9 +198,10 @@ function lineLabel(text) {
   return text.trim() + (n ? `, indented ${n} level${n > 1 ? "s" : ""}` : "");
 }
 
-function LineLists({ O, bankTitle, targetTitle, emptyTarget, fixed = [], highlight }) {
+// locked: the answer is in, so the lines stay where they are (Start again deals them out afresh)
+function LineLists({ O, bankTitle, targetTitle, emptyTarget, fixed = [], highlight, locked }) {
   const btn = (from, t, k) => (
-    <button key={`${from}-${k}-${t}`} type="button" className={cx("pline", from === "target" && k === O.bad && "wrongline")}
+    <button key={`${from}-${k}-${t}`} type="button" className={cx("pline", from === "target" && k === O.bad && "wrongline")} disabled={locked}
       aria-label={(from === "bank" ? "Add: " : "Remove: ") + lineLabel(t)} onClick={() => O.move(from, k)}
       {...(highlight ? { dangerouslySetInnerHTML: { __html: highlight(t) } } : { children: t })} />
   );
@@ -225,6 +231,7 @@ export function PseudoWrite({ act, data, onDone }) {
   const rd = data[r];
   const O = useLineOrder(rd);
   const [fb, setFb] = useState(null);
+  const done = !!fb && fb.kind === "ok";
 
   function load(k) { setR(k); O.deal(data[k]); setFb(null); }
   function check() {
@@ -237,17 +244,18 @@ export function PseudoWrite({ act, data, onDone }) {
   }
 
   return <>
-    <p className="brief" dangerouslySetInnerHTML={{ __html: rd.task + " Click a line to add it; click it again to send it back." }} />
     <RoundPills label={act.roundLabel} count={data.length} cur={r} solved={solved} onPick={load} />
+    {/* The line lists are the answer, so they stay in the body; the strip holds the task and Check */}
+    <Answer done={done}>
+      <span className="answer-q answer-task" dangerouslySetInnerHTML={{ __html: rd.task + " Click a line to add it; click it again to send it back." }} />
+      {!done && <button className="btn primary" type="button" onClick={check}>Check</button>}
+      <button className="btn" type="button" onClick={() => load(r)}>Start again</button>
+    </Answer>
     <div className="split pw-split">
       <CodeBox lines={rd.py} />
-      <LineLists O={O} bankTitle="Pseudocode lines (two are traps)" targetTitle="Your plan" emptyTarget="Click lines on the left to build the plan" highlight={psHl} />
+      <LineLists O={O} bankTitle="Pseudocode lines (two are traps)" targetTitle="Your plan" emptyTarget="Click lines on the left to build the plan" highlight={psHl} locked={done} />
     </div>
-    <div className="controls">
-      <button className="btn primary" type="button" onClick={check}>Check</button>
-      <button className="btn" type="button" onClick={() => load(r)}>Start again</button>
-      <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
-    </div>
+    <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
     <Feedback fb={fb} />
   </>;
 }
@@ -258,13 +266,14 @@ export function Parsons({ act, data, extra = [], onDone, visible }) {
   const [fixedLines = [], orderHint = ""] = extra;
   const R = useRunner();
   const board = useRef(null);
-  const { r, setR, solved, solve } = useRounds(data.length, onDone);
+  const { r, setR, solved, solve, last } = useRounds(data.length, onDone);
   const rd = data[r];
   const fixed = rd.fixed || fixedLines;
   const O = useLineOrder(rd);
   const [fb, setFb] = useState(null);
   // The file lab's puzzles said "Check", the others "Check & run"
   const label = fixedLines.some(l => /\bos\b/.test(l)) ? "Check" : "Check & run";
+  const done = !!fb && fb.kind === "ok";
 
   function load(k) { R.stop(); if (board.current) board.current.clear(); setR(k); O.deal(data[k]); setFb(null); }
   useOnHide(visible, () => { R.stop(); if (board.current) board.current.clear(); });
@@ -281,16 +290,19 @@ export function Parsons({ act, data, extra = [], onDone, visible }) {
   }
 
   return <>
-    <p className="brief" dangerouslySetInnerHTML={{ __html: rd.task + " Click a line to add it. Click it again to send it back." }} />
     <RoundPills label={act.roundLabel} count={data.length} cur={r} solved={solved} onPick={load} />
-    <LineLists O={O} bankTitle="Lines to use (two are traps)" targetTitle="Your program" fixed={fixed} />
-    <div className="split">
-      <div className="controls">
-        <button className="btn primary" type="button" onClick={check}>{label}</button>
-        <button className="btn" type="button" onClick={() => load(r)}>Start again</button>
-      </div>
+    {/* The line lists are the answer, so they stay in the body; the strip holds the task and Check */}
+    <Answer done={done}>
+      <span className="answer-q answer-task" dangerouslySetInnerHTML={{ __html: rd.task + " Click a line to add it. Click it again to send it back." }} />
+      {!done && <button className="btn primary" type="button" onClick={check}>{label}</button>}
+      <button className="btn" type="button" onClick={() => load(r)}>Start again</button>
+    </Answer>
+    <div className="parsons-run">
+      <LineLists O={O} bankTitle="Lines to use (two are traps)" targetTitle="Your program" fixed={fixed} locked={done} />
       <Board ref={board} />
     </div>
+    {/* Parsons rounds had no Next button; the footer has one now like every other activity */}
+    <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
     <Feedback fb={fb} />
   </>;
 }

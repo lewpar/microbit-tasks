@@ -12,3 +12,11 @@
 
 /* Same width as the indent buttons (they use a 12px font), so moved and fixed lines line up */
 [data-act="l1"] .indent-pad { font-size: 12px; }
+
+/* The threshold picker in l2's run bar: its label beside the select */
+.sel-param { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: .92rem; }
+
+/* s2's value slider inside the run bar: keep label, slider and value on one line, the slider taking the spare room */
+[data-act="s2"] .runbar .slider-row { flex: 1 1 240px; flex-wrap: nowrap; }
+[data-act="s2"] .runbar .slider-row input[type="range"] { flex: 1; min-width: 0; width: auto; }
+[data-act="s2"] .runbar .slider-row label { font-weight: 700; }

@@ -4,8 +4,19 @@
 /* A line you can click to move: make the keyboard focus ring sit clear of its neighbours */
 .pline:focus-visible { outline-offset: 1px; border-color: var(--accent); }
 
-/* The board sits beside the Check buttons, not stretched across the split */
-.split > .controls { align-self: start; }
+/* Once the answer is in the lines stay put */
+.pline:disabled { cursor: default; }
+.pline:disabled:hover { border-color: var(--line); }
+
+/* Parsons: the board sits beside the line lists, so the puzzle and its result are seen together */
+.parsons-run { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 14px; align-items: start; }
+@media (max-width: 820px) { .parsons-run { grid-template-columns: minmax(0, 1fr); } }
+
+/* A task long enough to wrap keeps to the row with its step number; the buttons go under it */
+.answer-task { flex: 1 1 24em; }
+
+/* In the question strip the blank pickers take a row of their own, under the question */
+.answer-row .fc-picks { margin: 0; flex: 1 1 100%; }
 
 /* Write the pseudocode: the line lists need more room than the code beside them */
 .split.pw-split { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); }

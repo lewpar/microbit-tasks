@@ -3,7 +3,7 @@
    l1 Belongs to the if, or the loop?, l2 Sensor lab. Their programs and rounds are in custom-data.js. */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Board from "../../components/Board.jsx";
-import { CodeBox, Feedback, NextButton, OptionRow, Panel, RoundPills, Serial, cx, useOnHide, useRounds, useRunner, useSerial } from "../../components/ui.jsx";
+import { Answer, CodeBox, Feedback, NextButton, OptionRow, Panel, RoundPills, RunBar, Serial, cx, useOnHide, useRounds, useRunner, useSerial } from "../../components/ui.jsx";
 import { esc } from "../../lib/highlight.js";
 import { compile, execute } from "../../lib/python.js";
 import { setSound, tone } from "../../lib/microbit.js";
@@ -163,9 +163,11 @@ function S1Act({ act, onDone, visible }) {
     solve(r);
   }
 
-  const answered = marks && Object.values(marks).includes("right");
   return <>
     <RoundPills label={act.roundLabel} count={S1.length} cur={r} solved={solved} onPick={load} />
+    <Answer label="What will it do?" done={marks !== null}>
+      <OptionRow opts={p.opts} marks={marks || {}} disabled={marks !== null} onPick={choose} />
+    </Answer>
     <div className="split">
       <CodeBox lines={p.lines} cur={cur} conds={conds} />
       <div className="side">
@@ -174,9 +176,7 @@ function S1Act({ act, onDone, visible }) {
         <Panel title="Serial"><Serial lines={serial.lines} /></Panel>
       </div>
     </div>
-    <p className="panel-title">What will it do?</p>
-    <OptionRow opts={p.opts} marks={marks || {}} disabled={marks !== null} onPick={choose} />
-    <div className="controls"><NextButton show={answered && !last} label={act.nextLabel || "Next program →"} onClick={() => load(r + 1)} /></div>
+    <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
     <Feedback fb={fb} />
   </>;
 }
@@ -203,7 +203,7 @@ function previewIf(lines, value) {
 function S2Act({ act, onDone, visible }) {
   const R = useRunner();
   const board = useRef(null);
-  const { r, setR, solved, solve } = useRounds(S2.length, onDone);
+  const { r, setR, solved, solve, last } = useRounds(S2.length, onDone);
   const [val, setVal] = useState(S2[0].start);
   const [met, setMet] = useState(() => S2.map(p => p.targets.map(() => false)));
   const [cur, setCur] = useState(0);
@@ -248,14 +248,19 @@ function S2Act({ act, onDone, visible }) {
   const sid = act.id + "-value";
   return <>
     <RoundPills label={act.roundLabel} count={S2.length} cur={r} solved={solved} onPick={load} />
-    <div className="slider-row">
-      <label htmlFor={sid}>{p.v}</label>
-      <input type="range" id={sid} min={p.min} max={p.max} value={val} onChange={e => { R.stop(); setCur(0); setVal(+e.target.value); }} />
-      <output htmlFor={sid}>{val}</output>
-      <button className="btn primary" type="button" onClick={run}>▶ Run</button>
-    </div>
     <div className="split">
-      <CodeBox lines={lines} cur={cur} conds={pv.conds} lineClass={pv.will} />
+      <div className="side">
+        <CodeBox lines={lines} cur={cur} conds={pv.conds} lineClass={pv.will} />
+        {/* The slider sets the value on line 3, so it sits with Run under the code */}
+        <RunBar step={null}>
+          <span className="slider-row">
+            <label htmlFor={sid}>{p.v}</label>
+            <input type="range" id={sid} min={p.min} max={p.max} value={val} onChange={e => { R.stop(); setCur(0); setVal(+e.target.value); }} />
+            <output htmlFor={sid}>{val}</output>
+          </span>
+          <button className="btn primary" type="button" onClick={run}>▶ Run</button>
+        </RunBar>
+      </div>
       <div className="side">
         <Board ref={board} />
         <Panel title="Targets">
@@ -263,6 +268,7 @@ function S2Act({ act, onDone, visible }) {
         </Panel>
       </div>
     </div>
+    <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
     <Feedback fb={fb} />
   </>;
 }
@@ -272,7 +278,7 @@ const NAMES = ["mohammed", "lewis", "anh"];
 function S3Act({ act, onDone, visible }) {
   const R = useRunner();
   const board = useRef(null);
-  const { r, setR, solved, solve } = useRounds(S3.length, onDone);
+  const { r, setR, solved, solve, last } = useRounds(S3.length, onDone);
   const [noInt, setNoInt] = useState(false);
   const [met, setMet] = useState(() => S3.map(p => p.targets.map(() => false)));
   const [out, setOut] = useState([]); // serial text pieces: { text, err }. A prompt and its answer share a line, like a real terminal.
@@ -334,7 +340,16 @@ function S3Act({ act, onDone, visible }) {
   return <>
     <RoundPills label={act.roundLabel} count={S3.length} cur={r} solved={solved} onPick={load} />
     <div className="split">
-      <CodeBox lines={lines} cur={cur} conds={conds} />
+      <div className="side">
+        <CodeBox lines={lines} cur={cur} conds={conds} />
+        {/* Removing int() changes the program, so it lives with Run */}
+        <RunBar step={null} status={asking ? "waiting for input…" : null}>
+          <button className="btn primary" type="button" onClick={run}>▶ Run</button>
+          {p.intToggle && <label className="ch-done" htmlFor={cid}>
+            <input type="checkbox" id={cid} checked={noInt} onChange={e => { reset(); setNoInt(e.target.checked); setFb(null); }} /> Remove <code>int()</code>
+          </label>}
+        </RunBar>
+      </div>
       <div className="side">
         <Board ref={board} />
         <Panel title="Serial">
@@ -350,12 +365,7 @@ function S3Act({ act, onDone, visible }) {
         </Panel>
       </div>
     </div>
-    <div className="controls">
-      <button className="btn primary" type="button" onClick={run}>▶ Run</button>
-      {p.intToggle && <label className="ch-done" htmlFor={cid}>
-        <input type="checkbox" id={cid} checked={noInt} onChange={e => { reset(); setNoInt(e.target.checked); setFb(null); }} /> Remove <code>int()</code>
-      </label>}
-    </div>
+    <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
     <Feedback fb={fb} />
   </>;
 }
@@ -427,7 +437,14 @@ function L1Act({ act, onDone, visible }) {
   return <>
     <RoundPills label={act.roundLabel} count={L1.length} cur={r} solved={solved} onPick={load} />
     <div className="split">
-      <CodeBox lines={lines} cur={cur} conds={conds} prefix={prefix} />
+      <div className="side">
+        <CodeBox lines={lines} cur={cur} conds={conds} prefix={prefix} />
+        <RunBar step={null} status={running ? "running…" : null}>
+          <button className="btn primary" type="button" disabled={running} onClick={run}>▶ Run</button>
+          <button className="btn" type="button" disabled={!running} onClick={stop}>■ Stop</button>
+          <button className="btn" type="button" onClick={check}>Check against the goal</button>
+        </RunBar>
+      </div>
       <div className="side">
         <Panel title="Goal"><p>{p.goal}</p></Panel>
         <Board ref={board} onButton={sens.press} held={sens.held} />
@@ -437,11 +454,7 @@ function L1Act({ act, onDone, visible }) {
         <Panel title="Serial"><Serial lines={serial.lines} /></Panel>
       </div>
     </div>
-    <div className="controls">
-      <button className="btn primary" type="button" disabled={running} onClick={run}>▶ Run</button>
-      <button className="btn" type="button" disabled={!running} onClick={stop}>■ Stop</button>
-      <button className="btn" type="button" onClick={check}>Check against the goal</button>
-    </div>
+    <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
     <Feedback fb={fb} />
   </>;
 }
@@ -531,22 +544,28 @@ function L2Act({ act, onDone, visible }) {
   }
 
   return <>
+    {/* Choosing a program swaps the code, so the picker stays above it */}
     <div className="controls">
       <label htmlFor={act.id + "-prog"}>Program</label>
       <select id={act.id + "-prog"} value={which} onChange={e => pick(e.target.value)}>
         {Object.keys(L2).map(k => <option key={k} value={k}>{L2_NAMES[k]}</option>)}
       </select>
-      {prog.param && <span>
-        <label htmlFor={act.id + "-param"}>{prog.param.label}</label>{" "}
-        <select id={act.id + "-param"} value={param} onChange={e => changeParam(+e.target.value)}>
-          {prog.param.values.map(v => <option key={v} value={v}>{v}</option>)}
-        </select>
-      </span>}
-      <button className="btn primary" type="button" disabled={running} onClick={() => run()}>▶ Run</button>
-      <button className="btn" type="button" disabled={!running} onClick={stop}>■ Stop</button>
     </div>
     <div className="split">
-      <CodeBox lines={lines} cur={cur} conds={conds} />
+      <div className="side">
+        <CodeBox lines={lines} cur={cur} conds={conds} />
+        {/* The threshold restarts a running program, so it sits with Run and Stop */}
+        <RunBar step={null} status={running ? "running…" : null}>
+          <button className="btn primary" type="button" disabled={running} onClick={() => run()}>▶ Run</button>
+          <button className="btn" type="button" disabled={!running} onClick={stop}>■ Stop</button>
+          {prog.param && <span className="sel-param">
+            <label htmlFor={act.id + "-param"}>{prog.param.label}</label>
+            <select id={act.id + "-param"} value={param} onChange={e => changeParam(+e.target.value)}>
+              {prog.param.values.map(v => <option key={v} value={v}>{v}</option>)}
+            </select>
+          </span>}
+        </RunBar>
+      </div>
       <div className="side">
         <Board ref={board} onButton={sens.press} held={sens.held} />
         <SensorPanel sens={sens} show={prog.sensors} id={act.id} />

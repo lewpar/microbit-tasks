@@ -1,6 +1,6 @@
 /* Activities answered by choosing: Quiz, CodeMatch (pick the matching code) and RangeExplorer. */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CodeBox, Feedback, NextButton, Panel, RoundPills, cx, shuffle, useOnHide, useRounds, useRunner } from "../components/ui.jsx";
+import { Answer, CodeBox, Feedback, NextButton, Panel, RoundPills, RunBar, cx, shuffle, useOnHide, useRounds, useRunner } from "../components/ui.jsx";
 import Board from "../components/Board.jsx";
 import { esc } from "../lib/highlight.js";
 import { CodeBlock } from "../components/Tooltip.jsx";
@@ -75,7 +75,8 @@ export function CodeMatch({ act, data, onDone }) {
         ))}
       </div>
     </div>
-    <div className="controls"><NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} /></div>
+    {/* The code options are the answer, so they stay beside the loop rather than in the question strip */}
+    <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
     <Feedback fb={fb} />
   </>;
 }
@@ -149,26 +150,27 @@ export function RangeExplorer({ act, data, onDone, visible }) {
 
   return <>
     <RoundPills label={act.roundLabel} count={data.length} cur={r} solved={solved} onPick={load} />
-    <div className="range-row">{field("start")}{field("stop")}{field("step")}</div>
+    {/* The target is the question; the numbers stay editable after it's hit, so there's nothing to lock in */}
+    <Answer label={`Make range() give ${rd.label}`} done={solved.has(r)}>
+      <div className="range-row">{field("start")}{field("stop")}{field("step")}</div>
+    </Answer>
     <div className="split">
       <div className="side">
         <CodeBox lines={lastCode.current} cur={cur} />
+        <RunBar status={running ? "running" : null}>
+          <button className="btn primary" type="button" disabled={running || !nums || !nums.length} onClick={run}>▶ Run</button>
+          <button className="btn" type="button" disabled={!running} onClick={stop}>■ Stop</button>
+        </RunBar>
         <Panel title="The numbers range() gives"><div className="chips">{chips}</div></Panel>
       </div>
       <div className="side">
-        <Panel title={`Target ${r + 1} of ${data.length}`}>
-          <ul className="goals"><li className={solved.has(r) ? "met" : ""}>{rd.label}</li></ul>
-        </Panel>
         <Board ref={board} />
       </div>
     </div>
-    <div className="controls">
-      <button className="btn primary" type="button" disabled={running || !nums || !nums.length} onClick={run}>▶ Run</button>
-      <button className="btn" type="button" disabled={!running} onClick={stop}>■ Stop</button>
-      <NextButton show={solved.has(r) && !last} label={act.nextLabel} onClick={() => load(r + 1)} />
-      {/* Targets skipped with the pills: from the last one, point back to the first still to do */}
-      <NextButton show={solved.has(r) && last && firstOpen > -1} label={`${data.length - solved.size} left: go to target ${firstOpen + 1} →`} onClick={() => load(firstOpen)} />
-    </div>
+    {/* One Next: on to the next target, or from the last one back to the first still to do (targets can be skipped) */}
+    {last
+      ? <NextButton show={solved.has(r) && firstOpen > -1} label={`${data.length - solved.size} left: go to target ${firstOpen + 1} →`} onClick={() => load(firstOpen)} />
+      : <NextButton show label={act.nextLabel} onClick={() => load(r + 1)} />}
     <Feedback fb={fb} />
   </>;
 }

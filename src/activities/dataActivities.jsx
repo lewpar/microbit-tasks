@@ -4,7 +4,7 @@ import "./data.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Board from "../components/Board.jsx";
 import { CODE_HINT, useCodeLines } from "../components/Tooltip.jsx";
-import { CodeBox, Feedback, NextButton, OptionRow, Panel, RoundPills, Serial, cx, useOnHide, useRounds, useRunner, useSerial } from "../components/ui.jsx";
+import { Answer, CodeBox, Feedback, NextButton, OptionRow, Panel, RoundPills, RunBar, Serial, cx, useOnHide, useRounds, useRunner, useSerial } from "../components/ui.jsx";
 import { esc, hl } from "../lib/highlight.js";
 import { CANCEL } from "../lib/microbit.js";
 import { MB_HEAD, execute } from "../lib/python.js";
@@ -141,10 +141,11 @@ export function CastPicker({ act, data, onDone, visible }) {
         <Panel title="Serial"><Serial lines={P.serial.lines} /></Panel>
       </div>
     </div>
-    <p className="panel-title">Replace ??? with</p>
-    {/* Once the right one is found the others lock; wrong ones can still be run again until then */}
-    <OptionRow key={r} opts={rd.opts} marks={marks} disabled={i => right && i !== rd.a} onPick={choose} />
-    <div className="controls"><NextButton show={right && !last} label={act.nextLabel} onClick={() => load(r + 1)} /></div>
+    <Answer label="Replace ??? with" done={right}>
+      {/* Once the right one is found the others lock; wrong ones can still be run again until then */}
+      <OptionRow key={r} opts={rd.opts} marks={marks} disabled={i => right && i !== rd.a} onPick={choose} />
+    </Answer>
+    <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
     <Feedback fb={fb} />
   </>;
 }
@@ -153,7 +154,7 @@ export function CastPicker({ act, data, onDone, visible }) {
 // The switch swaps in a version of the program without the conversion, so you can see what breaks.
 export function InputLab({ act, data, onDone, visible }) {
   const P = useProgram();
-  const { r, setR, solved, solve } = useRounds(data.length, onDone);
+  const { r, setR, solved, solve, last } = useRounds(data.length, onDone);
   const met = useRef(data.map(rd => rd.targets.map(() => false)));
   const [, repaint] = useState(0);
   const [off, setOff] = useState(false);
@@ -216,7 +217,17 @@ export function InputLab({ act, data, onDone, visible }) {
   return <>
     <RoundPills label={act.roundLabel} count={data.length} cur={r} solved={solved} onPick={load} />
     <div className="split">
-      <CodeBox lines={lines} cur={P.cur} conds={P.conds} />
+      <div className="side">
+        <CodeBox lines={lines} cur={P.cur} conds={P.conds} />
+        {/* No question to answer first: you answer input() while it runs, so no step number */}
+        <RunBar step={null} status={asking ? "waiting for input()" : null}>
+          <button className="btn primary" type="button" onClick={run}>▶ Run</button>
+          <label className="toggle-row" htmlFor={`${id}-toggle`}>
+            <input type="checkbox" id={`${id}-toggle`} checked={off} onChange={e => { stop(); P.setConds({}); P.setCur(0); setOff(e.target.checked); setFb(null); }} />
+            <span dangerouslySetInnerHTML={{ __html: rd.toggle }} />
+          </label>
+        </RunBar>
+      </div>
       <div className="side">
         <Board ref={P.board} />
         <Panel title="Serial">
@@ -233,13 +244,8 @@ export function InputLab({ act, data, onDone, visible }) {
         <Panel title="Targets"><Goals labels={rd.targets.map(t => t[0])} met={met.current[r]} /></Panel>
       </div>
     </div>
-    <div className="controls">
-      <button className="btn primary" type="button" onClick={run}>▶ Run</button>
-      <label className="toggle-row" htmlFor={`${id}-toggle`}>
-        <input type="checkbox" id={`${id}-toggle`} checked={off} onChange={e => { stop(); P.setConds({}); P.setCur(0); setOff(e.target.checked); setFb(null); }} />
-        <span dangerouslySetInnerHTML={{ __html: rd.toggle }} />
-      </label>
-    </div>
+    {/* InputLab rounds had no Next button; the footer has one now like every other activity */}
+    <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
     <Feedback fb={fb} />
   </>;
 }
@@ -303,6 +309,8 @@ export function LenCounter({ act, data, onDone }) {
   const [guess, setGuess] = useState("");
   const [checked, setChecked] = useState(false);
   const [fb, setFb] = useState(null);
+  // Only a right answer locks it in: after a wrong one you can still try again
+  const right = checked && !!fb && fb.kind === "ok";
   const input = useRef(null);
   const it = data[r], chars = [...it.s];
 
@@ -321,13 +329,6 @@ export function LenCounter({ act, data, onDone }) {
     <div className="split">
       <div className="side">
         <CodeBox lines={[`text = "${it.s}"`, "print(len(text))"]} />
-        <div className="guess-row">
-          <label htmlFor={gid}>len(text) is</label>
-          <input type="number" id={gid} ref={input} min="0" max="50" placeholder="?" value={guess}
-            onChange={e => setGuess(e.target.value)} onKeyDown={e => { if (e.key === "Enter") check(); }} />
-          <button className="btn primary" type="button" onClick={check}>Check</button>
-          <NextButton show={checked && !last} label={act.nextLabel} onClick={() => load(r + 1)} />
-        </div>
       </div>
       <Panel title="Every character">
         <div className="charboxes">
@@ -337,6 +338,13 @@ export function LenCounter({ act, data, onDone }) {
         </div>
       </Panel>
     </div>
+    <Answer done={right}>
+      <label htmlFor={gid} className="answer-q">len(text) is</label>
+      <input type="number" id={gid} ref={input} min="0" max="50" placeholder="?" value={guess} disabled={right}
+        onChange={e => setGuess(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !right) check(); }} />
+      {!right && <button className="btn primary" type="button" onClick={check}>Check</button>}
+    </Answer>
+    <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
     <Feedback fb={fb} />
   </>;
 }
@@ -368,12 +376,11 @@ export function IndexClicker({ act, data, onDone }) {
         <CodeBox lines={[`${rd.name} = ${pyStr(rd.items)}`]} />
         <Panel title="The list"><ListBoxes items={rd.items} highlight={picked && picked.i} hlKey={picked && picked.key} onClick={pick} /></Panel>
       </div>
-      <div className="side">
-        <Panel title="Click"><p aria-live="polite">{finished ? "All done for this list." : rd.prompts[step].q}</p></Panel>
-        <Panel title="Questions"><Goals labels={rd.prompts.map(p => p.q)} met={rd.prompts.map((_, i) => i < step)} /></Panel>
-      </div>
+      <Panel title="Questions"><Goals labels={rd.prompts.map(p => p.q)} met={rd.prompts.map((_, i) => i < step)} /></Panel>
     </div>
-    <div className="controls"><NextButton show={finished && !last} label={act.nextLabel} onClick={() => load(r + 1)} /></div>
+    {/* You answer by clicking a box in the list, so the strip only asks the question */}
+    <Answer label={<span aria-live="polite">{finished ? "All done for this list." : rd.prompts[step].q}</span>} step={Math.min(step + 1, rd.prompts.length)} done={finished} />
+    <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
     <Feedback fb={fb} />
   </>;
 }
@@ -511,11 +518,17 @@ export function Logger({ act, data: cfg, onDone, visible }) {
       <label htmlFor={tid}><strong>temperature()</strong></label>
       <input type="range" id={tid} min="10" max="35" value={temp} onChange={e => { const v = +e.target.value; sensors.current.temp = v; setTemp(v); }} />
       <output htmlFor={tid}>{temp} °C</output>
-      <button className="btn primary" type="button" disabled={running} onClick={run}>▶ Run</button>
-      <button className="btn" type="button" disabled={!running} onClick={stop}>■ Stop</button>
     </div>
     <div className="split">
-      <CodeBox lines={lines} cur={P.cur} conds={P.conds} />
+      <div className="side">
+        <CodeBox lines={lines} cur={P.cur} conds={P.conds} />
+        {/* Only the button that can be used shows: Run while stopped, Stop while running */}
+        <RunBar step={null} status={running ? "running…" : null}>
+          {running
+            ? <button className="btn" type="button" onClick={stop}>■ Stop</button>
+            : <button className="btn primary" type="button" onClick={run}>▶ Run</button>}
+        </RunBar>
+      </div>
       <div className="side">
         <Panel title={cfg.listName}><ListBoxes items={boxes.items} highlight={boxes.hl} hlKey={boxes.key} /></Panel>
         <Board ref={P.board} />
@@ -601,9 +614,10 @@ export function FilePredict({ act, data, onDone, visible }) {
         <Panel title="Serial"><Serial lines={P.serial.lines} /></Panel>
       </div>
     </div>
-    <p className="panel-title">{rd.q || "What is printed in the serial pane?"}</p>
-    <OptionRow opts={rd.opts} marks={marks || {}} disabled={marks !== null} onPick={choose} className="optrow multi-opts" />
-    <div className="controls"><NextButton show={!!marks && Object.keys(marks).length > 0 && !last} label={act.nextLabel} onClick={() => load(r + 1)} /></div>
+    <Answer label={rd.q || "What is printed in the serial pane?"} done={marks !== null}>
+      <OptionRow opts={rd.opts} marks={marks || {}} disabled={marks !== null} onPick={choose} className="optrow multi-opts" />
+    </Answer>
+    <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
     <Feedback fb={fb} />
   </>;
 }
@@ -667,35 +681,38 @@ export function ModePicker({ act, data, onDone, visible }) {
 
   return <>
     <RoundPills label={act.roundLabel} count={data.length} cur={r} solved={solved} onPick={load} />
-    <Panel title="Goal"><p dangerouslySetInnerHTML={{ __html: rd.goal }} /></Panel>
+    {/* The modes are chosen in the code itself, so the strip holds the goal; Check & run sits under the code */}
+    <Answer label="Goal:" done={passed}><span dangerouslySetInnerHTML={{ __html: rd.goal }} /></Answer>
     <div className="split">
-      <CodeBox>
-        <ol className="code" aria-label={CODE_HINT}>
-          {parsed.map((parts, i) => (
-            <li key={`${loadKey}-${i}`} className={cx(cur === i + 1 && "cur")} {...lineProps(i)}>
-              <span className="ln">{i + 1}</span>
-              <code>
-                {!parts.length ? " " : parts.map((p, j) => (typeof p === "string"
-                  ? <span key={j} dangerouslySetInnerHTML={{ __html: hl(p) }} />
-                  : <select key={j} className={cx("ps-blank", marks[p.b])} aria-label={`Mode on line ${i + 1}`} value={picks[p.b] || ""}
-                      onChange={e => { const v = e.target.value; setPicks(x => ({ ...x, [p.b]: v })); setMarks(x => ({ ...x, [p.b]: "" })); }}>
-                      <option value="">mode</option>
-                      {MODES.map(c => <option key={c}>{c}</option>)}
-                    </select>))}
-              </code>
-            </li>
-          ))}
-        </ol>
-      </CodeBox>
+      <div className="side">
+        <CodeBox>
+          <ol className="code" aria-label={CODE_HINT}>
+            {parsed.map((parts, i) => (
+              <li key={`${loadKey}-${i}`} className={cx(cur === i + 1 && "cur")} {...lineProps(i)}>
+                <span className="ln">{i + 1}</span>
+                <code>
+                  {!parts.length ? " " : parts.map((p, j) => (typeof p === "string"
+                    ? <span key={j} dangerouslySetInnerHTML={{ __html: hl(p) }} />
+                    : <select key={j} className={cx("ps-blank", marks[p.b])} aria-label={`Mode on line ${i + 1}`} value={picks[p.b] || ""}
+                        onChange={e => { const v = e.target.value; setPicks(x => ({ ...x, [p.b]: v })); setMarks(x => ({ ...x, [p.b]: "" })); }}>
+                        <option value="">mode</option>
+                        {MODES.map(c => <option key={c}>{c}</option>)}
+                      </select>))}
+                </code>
+              </li>
+            ))}
+          </ol>
+        </CodeBox>
+        <RunBar>
+          <button className="btn primary" type="button" onClick={check}>▶ Check &amp; run</button>
+        </RunBar>
+      </div>
       <div className="side">
         <Panel title="micro:bit storage"><Storage {...S.store} /></Panel>
         <Panel title="Serial"><Serial lines={serial.lines} /></Panel>
       </div>
     </div>
-    <div className="controls">
-      <button className="btn primary" type="button" onClick={check}>▶ Check &amp; run</button>
-      <NextButton show={passed && !last} label={act.nextLabel} onClick={() => load(r + 1)} />
-    </div>
+    <NextButton show={!last} label={act.nextLabel} onClick={() => load(r + 1)} />
     <Feedback fb={fb} />
   </>;
 }
