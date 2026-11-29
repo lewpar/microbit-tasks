@@ -2,7 +2,7 @@
    code it and test it. One scenario per tab. Students' work is kept in localStorage; which steps
    are done is also saved as a progress set, so the home page can show it like the other labs. */
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
-import ThemeToggle from "../../components/ThemeToggle.jsx";
+import Shell, { NameField, Pager, ResetButton, useStudentName } from "../../components/Shell.jsx";
 import { errorHelp, errorKind, errorType } from "../../lib/errorHelp.js";
 import { addPsKeywords, hl, psHl } from "../../lib/highlight.js";
 import FlowSvg from "./Flowchart.jsx";
@@ -11,7 +11,6 @@ import { KINDS, PLACEHOLDER, SCENARIOS, STEPS } from "./scenarios.js";
 
 const WORK_KEY = "ictprg302-plan-code-lab";
 export const PROGRESS_KEY = "ictprg302-plan-code-progress";
-const NAME_KEY = "ictprg302-student-name";
 addPsKeywords(["FOR", "WHILE", "UNTIL"]);
 
 const newId = () => Math.random().toString(36).slice(2, 9);
@@ -25,7 +24,15 @@ function loadWork() {
     return sc;
   } catch (e) { return {}; }
 }
-const tabFromHash = () => { try { const h = location.hash.slice(1); return SCENARIOS.some(s => s.id === h) ? h : SCENARIOS[0].id; } catch (e) { return SCENARIOS[0].id; } };
+// "#scenario" opens a scenario's brief, "#scenario/step" one of its steps ("hand" is Hand in)
+const VIEWS = ["", ...STEPS.map(([k]) => k), "hand"];
+const placeFromHash = () => {
+  try {
+    const [t, v = ""] = location.hash.slice(1).split("/");
+    if (SCENARIOS.some(s => s.id === t)) return { tab: t, view: VIEWS.includes(v) ? v : "" };
+  } catch (e) { /* ignore */ }
+  return { tab: SCENARIOS[0].id, view: "" };
+};
 
 // The flowchart builder addresses a node by its path, e.g. "1.no.0" is the first step on the No branch of step 2
 function listIn(flow, path) {
@@ -39,10 +46,10 @@ function nodeIn(flow, p) { const parts = p.split("."), i = +parts.pop(); return 
 
 export default function PlanCodeLab() {
   const [work, setWork] = useState(loadWork);
-  const [tab, setTab] = useState(tabFromHash);
-  const [name, setName] = useState(() => { try { return localStorage.getItem(NAME_KEY) || ""; } catch (e) { return ""; } });
-  const [confirmReset, setConfirmReset] = useState(false);
-  const sc = SCENARIOS.find(x => x.id === tab) || SCENARIOS[0];
+  const [place, setPlace] = useState(placeFromHash);
+  const [name, setName] = useStudentName();
+  const [briefOpen, setBriefOpen] = useState(true);
+  const sc = SCENARIOS.find(x => x.id === place.tab) || SCENARIOS[0];
   const s = work[sc.id] || blankWork(sc);
   const done = useMemo(() => stepDone(sc, s), [sc, s]);
   const allDone = useMemo(() => Object.fromEntries(SCENARIOS.map(x => [x.id, stepDone(x, work[x.id] || blankWork(x))])), [work]);
@@ -59,79 +66,96 @@ export default function PlanCodeLab() {
     return () => clearTimeout(t);
   }, [work, allDone]);
   useEffect(() => {
-    const onHash = () => setTab(tabFromHash());
+    const onHash = () => setPlace(placeFromHash());
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
   const upd = fn => setWork(prev => { const cur = clone(prev[sc.id] || blankWork(sc)); fn(cur); return { ...prev, [sc.id]: cur }; });
-  function showTab(id) {
-    setTab(id);
-    try { history.replaceState(null, "", "#" + id); } catch (e) { /* ignore */ }
+  function go(tab, view = "") {
+    setPlace({ tab, view });
+    try { history.replaceState(null, "", "#" + tab + (view ? "/" + view : "")); } catch (e) { /* ignore */ }
     window.scrollTo({ top: 0 });
   }
   function reset() {
-    if (!confirmReset) { setConfirmReset(true); return; }
     try { localStorage.removeItem(WORK_KEY); localStorage.setItem(PROGRESS_KEY, "[]"); } catch (e) { /* ignore */ }
     location.reload();
   }
-  const nDone = Object.values(done).filter(Boolean).length;
   const props = { sc, s, upd };
+  const count = x => Object.values(allDone[x.id]).filter(Boolean).length;
 
-  return <>
-    <header className="top">
-      <div className="top-inner">
-        <a className="home-link" href="../index.html">← All labs</a>
-        <div className="brand"><h1>Plan It, Code It</h1><span>micro:bit · Python</span></div>
-        <nav className="tabs" role="tablist" aria-label="Scenarios">
-          {SCENARIOS.map(x => {
-            const n = Object.values(allDone[x.id]).filter(Boolean).length;
-            return <button key={x.id} className="tab" role="tab" aria-selected={x.id === sc.id} onClick={() => showTab(x.id)}>
-              {x.tab} <span className="count pc-pop" key={n}>{n}/5</span>
-            </button>;
-          })}
-        </nav>
-        <ThemeToggle />
-      </div>
-      <div className="pc-progress" aria-hidden="true"><span style={{ width: nDone * 20 + "%" }} /></div>
-    </header>
+  const groups = SCENARIOS.map(x => ({
+    id: x.id, title: x.tab, count: `${count(x)}/5`,
+    items: [
+      { id: "", label: "Client brief", status: "intro" },
+      ...STEPS.map(([k, n], i) => ({ id: k, label: `${i + 1}. ${n}`, status: allDone[x.id][k] ? "done" : "todo" })),
+      { id: "hand", label: "Hand in: copy your work", status: "build" }
+    ]
+  }));
 
-    <main key={sc.id} className="pc-enter">
-      <section className="intro pc-intro">
-        <div>
-          <p className="eyebrow">{sc.level}</p>
-          <h2>{sc.title}</h2>
-          <p className="lead">{sc.lead}</p>
-          <ol className="pc-steps" aria-label="Your progress">
-            {STEPS.map(([k, n], i) => <li key={k} className={done[k] ? "done" : ""}>{i + 1} {n}</li>)}
-          </ol>
-        </div>
-        <article className="pc-ticket" aria-label="Client brief">
-          <div className="pc-ticket-head"><span>{sc.ticket}</span><span>Client brief</span></div>
-          <div className="pc-ticket-body">
-            {/* the briefs are written in scenarios.js and contain a little HTML */}
-            <div className="pc-brief-html" dangerouslySetInnerHTML={{ __html: sc.brief }} />
-            <p className="pc-ticket-note">Use the exact words in yellow, so the tests in step 5 can check them.</p>
-          </div>
-        </article>
-      </section>
-      <Understand {...props} done={done.understand} />
-      <Pseudo {...props} done={done.pseudo} />
-      <Flow {...props} done={done.flow} />
-      <Code {...props} done={done.code} />
-      <Tests {...props} done={done.test} />
-      <HandIn sc={sc} s={s} name={name} />
-      <Note />
-    </main>
+  // The pager runs through every view of every scenario
+  const flat = SCENARIOS.flatMap(x => VIEWS.map(v => ({ x, v })));
+  const at = flat.findIndex(f => f.x.id === sc.id && f.v === place.view);
+  const title = f => f.v === "" ? f.x.tab + ": client brief" : f.v === "hand" ? "Hand in" : `${VIEWS.indexOf(f.v)}. ${STEPS.find(([k]) => k === f.v)[1]}`;
+  const prev = at > 0 ? { label: "← " + title(flat[at - 1]), onClick: () => go(flat[at - 1].x.id, flat[at - 1].v) } : null;
+  const next = at < flat.length - 1
+    ? { label: (flat[at + 1].v === "" ? "Next scenario: " + flat[at + 1].x.tab : title(flat[at + 1])) + " →", onClick: () => go(flat[at + 1].x.id, flat[at + 1].v) }
+    : { label: "Back to all labs →", href: "../index.html" };
 
-    <footer>
-      <span>Code runs in a simulator on this page. Test it on a real board in the micro:bit Python editor.</span>
-      <button type="button" onClick={reset} onBlur={() => setConfirmReset(false)}>{confirmReset ? "Click again to delete all your work in this lab" : "Reset my work"}</button>
-      <label>Your name <input type="text" autoComplete="name" value={name}
-        onChange={e => { setName(e.target.value); try { localStorage.setItem(NAME_KEY, e.target.value.trim()); } catch (err) { /* ignore */ } }} /></label>
-      <a className="next-lab" href="../index.html">Back to all labs →</a>
-    </footer>
+  const menu = <>
+    <p className="menu-note">No sign-in: your work is saved in this browser. Hand it in with <b>Copy my work</b> at the end of each scenario.</p>
+    <NameField name={name} onChange={setName} label="Your name (for your copied work)" />
+    <ResetButton label="Reset my work" confirmLabel="Click again to delete all your work in this lab" onReset={reset} />
   </>;
+  const ticket = (
+    <article className="pc-ticket" aria-label="Client brief">
+      <div className="pc-ticket-head"><span>{sc.ticket}</span><span>Client brief</span></div>
+      <div className="pc-ticket-body">
+        {/* the briefs are written in scenarios.js and contain a little HTML */}
+        <div className="pc-brief-html" dangerouslySetInnerHTML={{ __html: sc.brief }} />
+        <p className="pc-ticket-note">Use the exact words in yellow, so the tests in step 5 can check them.</p>
+      </div>
+    </article>
+  );
+  const show = v => place.view !== v;
+
+  return (
+    <Shell title="Plan It, Code It" progress={{ done: SCENARIOS.reduce((n, x) => n + count(x), 0), total: SCENARIOS.length * 5 }}
+      groups={groups} current={{ group: sc.id, item: place.view }} onGo={go} menu={menu}
+      note="Code runs in a simulator on this page. Test it on a real board in the micro:bit Python editor.">
+      <div key={sc.id} className="pc-enter topic">
+        <section className="intro pc-intro" hidden={show("")}>
+          <div>
+            <p className="eyebrow">{sc.level}</p>
+            <h2>{sc.title}</h2>
+            <p className="lead">{sc.lead}</p>
+            <ol className="pc-steps" aria-label="Your progress">
+              {STEPS.map(([k, n], i) => <li key={k} className={done[k] ? "done" : ""}><button type="button" onClick={() => go(sc.id, k)}>{i + 1} {n}</button></li>)}
+            </ol>
+            <div className="controls" style={{ marginTop: 18 }}>
+              <button type="button" className="btn primary" onClick={() => go(sc.id, (STEPS.find(([k]) => !done[k]) || STEPS[0])[0])}>
+                {STEPS.some(([k]) => done[k]) ? "Continue" : "Start"}: {(STEPS.find(([k]) => !done[k]) || STEPS[0])[1]} →
+              </button>
+            </div>
+          </div>
+          {ticket}
+        </section>
+        {place.view !== "" && place.view !== "hand" && (
+          <details className="pc-brief-fold" open={briefOpen} onToggle={e => setBriefOpen(e.currentTarget.open)}>
+            <summary>Client brief: {sc.title}</summary>
+            {ticket}
+          </details>
+        )}
+        <div hidden={show("understand")}><Understand {...props} done={done.understand} /></div>
+        <div hidden={show("pseudo")}><Pseudo {...props} done={done.pseudo} /></div>
+        <div hidden={show("flow")}><Flow {...props} done={done.flow} /></div>
+        <div hidden={show("code")}><Code {...props} done={done.code} /></div>
+        <div hidden={show("test")}><Tests {...props} done={done.test} /></div>
+        <div hidden={show("hand")}><HandIn sc={sc} s={s} name={name} /><Note /></div>
+      </div>
+      <Pager prev={prev} next={next} />
+    </Shell>
+  );
 }
 
 /* ---------- building blocks ---------- */
@@ -139,7 +163,7 @@ function Step({ n, id, title, done, children }) {
   return (
     <section className="act" aria-labelledby={"h-" + id}>
       <div className="act-head">
-        <span className="act-tag">Step {n} of 5</span><h3 id={"h-" + id}>{title}</h3>
+        <div><p className="act-tag">Step {n} of 5</p><h2 id={"h-" + id}>{title}</h2></div>
         <span key={done ? "d" : "t"} className={"status" + (done ? " done pc-done" : "")}>{done ? "Done" : "To do"}</span>
       </div>
       {children}
@@ -543,7 +567,7 @@ function HandIn({ sc, s, name }) {
   };
   return (
     <section className="act" aria-labelledby="h-hand">
-      <div className="act-head"><span className="act-tag">Hand in</span><h3 id="h-hand">Copy your work</h3></div>
+      <div className="act-head"><div><p className="act-tag">Hand in</p><h2 id="h-hand">Copy your work</h2></div></div>
       <p className="brief">Copies your answers for all five steps of this scenario as text. Paste it into the LMS or a Word document. Your work is also kept in this browser, so you can close the page and come back.</p>
       <div className="pc-row"><button className="btn primary" onClick={copy}>Copy my work</button>{msg && <span key={msg} className="pc-toast pc-fade">{msg}</span>}</div>
       {text !== null && <textarea ref={box} className="pc-copy pc-fade" readOnly aria-label="Your work as text" value={text} />}

@@ -26,6 +26,7 @@ localStorage keys as the original pages.
 | Topic intros, activity titles and order | `topics` in the same `content.js` |
 | How an activity type behaves | `src/activities/*.jsx` (the `kind` in content.js picks the component) |
 | Colours and layout | `src/styles.css` (copied from the original page) |
+| The lab frame: top bar, sidebar of contents, Print & reset menu, previous/next | `src/components/Shell.jsx` (used by `src/LabPage.jsx` and the Plan It, Code It lab) |
 | The Python simulator | `src/lib/python.js` |
 | What the hover tooltip says about a line of code | `src/lib/explain.js` (Python and pseudocode), used by every lab |
 | Tooltips and changes on the not-yet-ported labs | `src/original/code-tips.js`, then run `npm run sync` |

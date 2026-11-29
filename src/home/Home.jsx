@@ -26,9 +26,20 @@ function readState() {
   });
 }
 
+// Links straight to an activity. React labs open the activity itself; the original pages only know topics.
+const REACT_LABS = new Set(["loops-lab", "practice-assessment", "practice-assessment-2"]);
+function actHref(lab, topic, act) {
+  const base = `${lab.folder}/index.html#${topic.id}`;
+  if (!act) return base;
+  if (REACT_LABS.has(lab.folder)) return `${base}/${act.id}`;
+  if (lab.folder === "plan-code-lab") return `${base}/${act.id.slice(topic.id.length + 1)}`;
+  return base;
+}
+
 export default function Home() {
   const [state, setState] = useState(readState);
-  const [current, setCurrent] = useState(null);
+  const [query, setQuery] = useState("");
+  const search = useRef(null);
 
   // Progress changes in the labs: re-read it when the browser shows a cached copy of this page
   // (Back button) or another tab saves progress.
@@ -40,125 +51,145 @@ export default function Home() {
     return () => { window.removeEventListener("pageshow", onShow); window.removeEventListener("storage", onStorage); };
   }, []);
 
-  // Highlight the lab currently on screen in the sticky nav
+  // Press / anywhere to jump to the search box
   useEffect(() => {
-    if (!("IntersectionObserver" in window)) return;
-    const io = new IntersectionObserver(entries => entries.forEach(e => { if (e.isIntersecting) setCurrent(e.target.id); }), { rootMargin: "-40% 0px -55% 0px" });
-    document.querySelectorAll(".lab").forEach(s => io.observe(s));
-    return () => io.disconnect();
+    const onKey = e => {
+      if (e.key !== "/" || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+      e.preventDefault(); search.current.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, []);
 
   const all = state.reduce((s, x) => s + x.total, 0), allDone = state.reduce((s, x) => s + x.n, 0);
   const pct = all ? Math.round(100 * allDone / all) : 0;
   const resume = state.find(x => x.next);
   let cont;
-  if (!resume) cont = { text: "Course complete. Review any lab", href: "#" + LABS[0].folder };
-  else if (allDone === 0) cont = { text: "Start Lab 1 →", href: `${resume.lab.folder}/index.html` };
-  else cont = { text: `Continue: ${resume.lab.title}, ${resume.next.act.title} →`, href: `${resume.lab.folder}/index.html#${resume.next.topic.id}` };
+  if (!resume) cont = { where: "Every activity is done. Review any lab below.", text: "Review Lab 1 →", href: `${LABS[0].folder}/index.html` };
+  else if (allDone === 0) cont = { where: `Lab 1 · ${resume.lab.title}`, text: "Start →", href: `${resume.lab.folder}/index.html`, first: true };
+  else cont = { where: `Lab ${resume.i + 1} · ${resume.lab.title.replace(/ Lab$/, "")} → ${resume.next.topic.title} → ${resume.next.act.title}`, text: "Continue →", href: actHref(resume.lab, resume.next.topic, resume.next.act) };
 
   return <>
-    <header className="hero wrap" id="top">
-      <div>
-        <p className="eyebrow">ICTPRG302 · micro:bit · Python</p>
-        <h1>Python labs</h1>
-        <p className="lead">{NUMBER_WORDS[LABS.length] || LABS.length} hands-on labs that follow the course slides, from your first variable to saving data in files{EXTRA_LABS.length ? ", then planning and testing a whole program from a client brief" : ""}. Every activity runs in a micro:bit simulator on the page, so you can try code straight away and test it on a real board afterwards.</p>
-        <div className="overall">
-          <div className="bar" role="progressbar" aria-label="Course progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow={pct}><i style={{ width: pct + "%" }} /></div>
-          <span>{allDone} of {all} activities done ({pct}%)</span>
-          <a className="btn primary" href={cont.href}>{cont.text}</a>
-        </div>
+    <header className="home-top">
+      <div className="home-top-inner">
+        <a className="logo" href="#top"><span className="logo-mark" aria-hidden="true">py</span><span>Python labs</span></a>
+        <label className="search">
+          <span className="sr-only">Search activities</span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+          <input ref={search} type="search" placeholder="Search activities: range, bug, flowchart…" value={query} onChange={e => setQuery(e.target.value)} />
+          <kbd aria-hidden="true">/</kbd>
+        </label>
+        <ThemeToggle />
       </div>
-      <HeroBoard />
     </header>
 
-    <div className="labnav">
-      <nav className="labnav-inner" aria-label="Labs">
-      <ol>
-        {state.map(({ lab, i, n, total }) => (
-          <li key={lab.folder}>
-            <a href={"#" + lab.folder} aria-current={current === lab.folder}>
-              {i + 1}. {lab.title.replace(/ Lab$/, "")}<small className={n === total ? "done-txt" : undefined}>{n === total ? "✓" : `${n}/${total}`}</small>
-            </a>
-          </li>
-        ))}
-      </ol>
-      </nav>
-      <ThemeToggle />
-    </div>
+    <main className="wrap" id="top">
+      {query.trim() && <Finder state={state} query={query} setQuery={setQuery} />}
 
-    <main className="wrap">
-      <section className="how" aria-labelledby="how-h">
-        <h2 id="how-h">How each lab works</h2>
-        <ol>
-          <li><h3>Learn the idea</h3><p>Each topic opens with a short explanation and a quick reference of the Python you need.</p></li>
-          <li><h3>Practise it</h3><p>Predict, trace, build and fix programs. The simulator shows the micro:bit display, variables and output as the code runs.</p></li>
-          <li><h3>Check yourself</h3><p>Finish each topic with a quiz and a "Spot the bug" round. Activities are marked Done as you complete them.</p></li>
-          <li><h3>Take it to the board</h3><p>Real-board challenges give you starter code to try in the micro:bit Python editor. Print your results to hand in.</p></li>
-        </ol>
+      <section className="hero">
+        <div className="hero-card">
+          <p className="eyebrow">ICTPRG302 · micro:bit · Python</p>
+          <h1>Python labs</h1>
+          <p className="lead">{NUMBER_WORDS[LABS.length] || LABS.length} hands-on labs that follow the course slides, from your first variable to saving data in files{EXTRA_LABS.length ? ", then planning and testing a whole program from a client brief" : ""}. Every activity runs in a micro:bit simulator on the page.</p>
+          <div className="resume">
+            <div>
+              <p className="eyebrow">{cont.first ? "Start here" : "Pick up where you left off"}</p>
+              <p className="resume-where">{cont.where}</p>
+            </div>
+            <a className="btn primary" href={cont.href}>{cont.text}</a>
+          </div>
+          <div className="overall">
+            <div className="bar" role="progressbar" aria-label="Course progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow={pct}><i style={{ width: pct + "%" }} /></div>
+            <span>{allDone} of {all} activities done ({pct}%)</span>
+          </div>
+          <details className="how">
+            <summary>How each lab works</summary>
+            <ol>
+              <li><b>Learn the idea.</b> Each topic opens with a short explanation of the Python you need.</li>
+              <li><b>Practise it.</b> Predict, trace, build and fix programs. The simulator shows the display, variables and output as the code runs.</li>
+              <li><b>Check yourself.</b> Finish each topic with a quiz and a "Spot the bug" round. Activities are marked Done as you finish them.</li>
+              <li><b>Take it to the board.</b> Challenges give you starter code to code on the page and try on a real micro:bit. Print your results to hand in.</li>
+            </ol>
+          </details>
+        </div>
+        <HeroBoard />
       </section>
-      <Finder state={state} />
-      {state.map(s => <LabSection key={s.lab.folder} {...s} />)}
+
+      <section className="labs" aria-labelledby="labs-h">
+        <div className="labs-head">
+          <h2 id="labs-h">All labs</h2>
+          <p className="note">Open "What's inside" on a card for its outcomes, slides and topics.</p>
+        </div>
+        <div className="lab-grid">
+          {state.map(s => <LabCard key={s.lab.folder} {...s} />)}
+        </div>
+      </section>
     </main>
 
-    <footer>Progress is saved in the browser you use, so it won't follow you to another computer. Use the "Reset my progress" link at the bottom of a lab to start that lab again.</footer>
+    <footer>No sign-in needed. Progress is saved in the browser you use, so it won't follow you to another computer. Inside a lab, <b>Print &amp; reset</b> (top right) prints your results or starts that lab again.</footer>
   </>;
 }
 
-function LabSection({ lab, i, done, n, total, pct, next }) {
+function LabCard({ lab, i, done, n, total, pct, next }) {
   const href = `${lab.folder}/index.html`;
   const prev = i > 0 ? LABS[i - 1] : null;
   const hid = lab.folder + "-h";
+  const complete = n === total;
   return (
-    <section className="lab" id={lab.folder} aria-labelledby={hid}>
-      <div className="lab-head"><img src={lab.icon} alt="" /><p className="step">Lab {i + 1} of {LABS.length}</p><h2 id={hid}>{lab.title}</h2></div>
+    <article className={"lab-card" + (complete ? " is-done" : "")} id={lab.folder} aria-labelledby={hid}>
+      <div className="lab-card-head">
+        <img src={lab.icon} alt="" />
+        <div>
+          <p className="step">Lab {i + 1}</p>
+          <h3 id={hid}><a href={href}>{lab.title}</a></h3>
+        </div>
+        {complete && <span className="done-txt">✓ Done</span>}
+      </div>
       <p className="lab-blurb">{lab.blurb}</p>
       <div className="lab-progress">
         <div className="bar" aria-hidden="true"><i style={{ width: pct + "%" }} /></div>
-        <span>{n === total ? <span className="done-txt">Complete</span> : `${n} of ${total} activities done`}</span>
+        <span>{n}/{total}</span>
       </div>
       <div className="lab-actions">
-        <a className="btn primary" href={href}>Open {lab.title} →</a>
-        {n > 0 && next && <a className="btn" href={`${href}#${next.topic.id}`}>Continue: {next.act.title}</a>}
+        {n > 0 && next
+          ? <a className="btn primary" href={actHref(lab, next.topic, next.act)}>Continue →</a>
+          : <a className={"btn" + (n === 0 ? " primary" : "")} href={href}>{complete ? "Review" : "Open"} →</a>}
       </div>
-      <div className="lab-body">
-        <div className="side">
-          <div><h3>By the end you can</h3><ul className="outcomes">{lab.outcomes.map((o, k) => <li key={k}>{o}</li>)}</ul></div>
-          <div><h3>Matching slides</h3><div className="chips">{lab.slides.map(s => <span key={s}>{s}</span>)}</div></div>
-          <div><h3>Before you start</h3><p className="note">{lab.before ? lab.before : prev ?`This lab builds on the ${prev.title}. Finish that first if you're new to these ideas.` : "No experience needed. This is the place to start."}</p></div>
+      <details className="inside">
+        <summary>What's inside: {plural(lab.topics.length, "topic", "topics")}</summary>
+        <div className="inside-body">
+          <div><h4>By the end you can</h4><ul className="outcomes">{lab.outcomes.map((o, k) => <li key={k}>{o}</li>)}</ul></div>
+          <div><h4>Matching slides</h4><div className="chips">{lab.slides.map(s => <span key={s}>{s}</span>)}</div></div>
+          <div><h4>Before you start</h4><p className="note">{lab.before ? lab.before : prev ? `This lab builds on the ${prev.title}. Finish that first if you're new to these ideas.` : "No experience needed. This is the place to start."}</p></div>
+          <div>
+            <h4>Topics</h4>
+            <ol className="topic-list">
+              {lab.topics.map(t => (
+                <li key={t.id}>
+                  <details>
+                    <summary><a href={actHref(lab, t)}>{t.title}</a> <span className="count">{t.acts.filter(a => done.has(a.id)).length}/{t.acts.length}</span></summary>
+                    {/* leads come from the lab pages and can contain <code> */}
+                    <p className="lead" dangerouslySetInnerHTML={{ __html: t.lead }} />
+                    <ol className="acts">
+                      {t.acts.map(a => {
+                        const d = done.has(a.id);
+                        return (
+                          <li key={a.id} className={d ? "is-done" : ""}>
+                            <span className="dot" aria-hidden="true" />
+                            <a className="t" href={actHref(lab, t, a)}><small>{a.tag}</small>{a.title}</a>
+                            <span className="s">{d ? "Done" : "To do"}</span>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  </details>
+                </li>
+              ))}
+            </ol>
+          </div>
         </div>
-        <div className="topics">
-          <h3>What's inside: {plural(lab.topics.length, "topic", "topics")}, {plural(total, "activity", "activities")}</h3>
-          {lab.topics.map((t, ti) => (
-            <article className="topic" key={t.id}>
-              <div className="topic-head">
-                <p className="step">Topic {ti + 1}</p>
-                <h4><a href={`${href}#${t.id}`}>{t.title}</a></h4>
-                <span className="count">{t.acts.filter(a => done.has(a.id)).length} / {t.acts.length} done</span>
-              </div>
-              {/* leads come from the lab pages and can contain <code> */}
-              <p className="lead" dangerouslySetInnerHTML={{ __html: t.lead }} />
-              <details>
-                <summary>Show the {plural(t.acts.length, "activity", "activities")}</summary>
-                <ol className="acts">
-                  {t.acts.map(a => {
-                    const d = done.has(a.id);
-                    return (
-                      <li key={a.id} className={d ? "is-done" : ""}>
-                        <span className="dot" aria-hidden="true" />
-                        <a className="t" href={`${href}#${t.id}`}><small>{a.tag}</small>{a.title}</a>
-                        <span className="s">{d ? "Done" : "To do"}</span>
-                        <span className="b">{a.brief}</span>
-                      </li>
-                    );
-                  })}
-                </ol>
-              </details>
-            </article>
-          ))}
-        </div>
-      </div>
-      <a className="top-link" href="#top">↑ Back to top</a>
-    </section>
+      </details>
+    </article>
   );
 }
 
@@ -220,15 +251,13 @@ function HeroBoard() {
   );
 }
 
-/* ---------- find any activity in the course ---------- */
+/* ---------- search results for the box in the top bar ---------- */
 const FILTERS = [["all", "All"], ["todo", "To do"], ["done", "Done"]];
 const SHOW = 8;
 
-function Finder({ state }) {
-  const [query, setQuery] = useState("");
+function Finder({ state, query, setQuery }) {
   const [filter, setFilter] = useState("all");
   const [more, setMore] = useState(false);
-  const input = useRef(null);
 
   const rows = useMemo(() => state.flatMap(({ lab, i, done }) => lab.topics.flatMap(t => t.acts.map(a => ({
     lab, i, topic: t, act: a, done: done.has(a.id),
@@ -236,46 +265,30 @@ function Finder({ state }) {
   })))), [state]);
 
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const hits = rows.filter(r => (filter === "all" || (filter === "done") === r.done) && words.every(w => r.text.includes(w)));
-  const counts = { all: rows.length, todo: rows.filter(r => !r.done).length, done: rows.filter(r => r.done).length };
+  const matching = rows.filter(r => words.every(w => r.text.includes(w)));
+  const hits = matching.filter(r => filter === "all" || (filter === "done") === r.done);
+  const counts = { all: matching.length, todo: matching.filter(r => !r.done).length, done: matching.filter(r => r.done).length };
   const shown = more ? hits : hits.slice(0, SHOW);
-
-  // Press / anywhere to jump to the search box
-  useEffect(() => {
-    const onKey = e => {
-      if (e.key !== "/" || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
-      e.preventDefault(); input.current.focus();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, []);
 
   return (
     <section className="finder" aria-labelledby="find-h">
       <div className="finder-head">
-        <h2 id="find-h">Find an activity</h2>
-        <p className="note">Search all {rows.length} activities by topic or idea, for example <button type="button" className="linkish" onClick={() => setQuery("range")}>range</button>,{" "}
-          <button type="button" className="linkish" onClick={() => setQuery("bug")}>bug</button> or <button type="button" className="linkish" onClick={() => setQuery("flowchart")}>flowchart</button>.</p>
-      </div>
-      <div className="finder-controls">
-        <label className="search">
-          <span className="sr-only">Search activities</span>
-          <input ref={input} type="search" placeholder="Search activities…  ( / )" value={query} onChange={e => { setQuery(e.target.value); setMore(false); }} />
-        </label>
+        <h2 id="find-h">Activities matching "{query.trim()}"</h2>
         <div className="seg" role="group" aria-label="Show">
           {FILTERS.map(([k, label]) => (
             <button key={k} type="button" aria-pressed={filter === k} onClick={() => { setFilter(k); setMore(false); }}>{label} <small>{counts[k]}</small></button>
           ))}
         </div>
+        <button type="button" className="linkish" onClick={() => setQuery("")}>Clear search</button>
       </div>
       <p className="finder-count" aria-live="polite">{hits.length ? `${hits.length} ${hits.length === 1 ? "activity" : "activities"}`
-        : filter === "done" && !counts.done ? "Nothing is marked Done yet. Finish an activity in any lab and it shows up here."
-        : filter === "todo" && !counts.todo ? "Nothing left to do. Every activity is Done!"
-        : "No activities match. Try another word."}</p>
+        : filter === "done" && matching.length ? "None of these are marked Done yet."
+        : filter === "todo" && matching.length ? "Nothing left to do here. Every match is Done!"
+        : "No activities match. Try another word, for example range, bug or flowchart."}</p>
       <ol className="hits">
         {shown.map(r => (
           <li key={r.lab.folder + r.act.id} className={r.done ? "is-done" : ""}>
-            <a href={`${r.lab.folder}/index.html#${r.topic.id}`}>
+            <a href={actHref(r.lab, r.topic, r.act)}>
               <span className="dot" aria-hidden="true" />
               <span className="hit-main">
                 <span className="hit-title">{r.act.title}</span>

@@ -51,12 +51,14 @@ export const cx = (...c) => c.filter(Boolean).join(" ");
 
 /* ---------- pieces ---------- */
 
-export function Activity({ act, done, children }) {
+export function Activity({ act, done, eyebrow, children }) {
   return (
     <article className="act" data-act={act.id}>
       <header className="act-head">
-        <p className="act-tag">{act.tag}</p>
-        <h3>{act.title}</h3>
+        <div>
+          <p className="act-tag">{eyebrow || act.tag}</p>
+          <h2>{act.title}</h2>
+        </div>
         <span className={cx("status", done && "done")}>{done ? "Done" : "To do"}</span>
       </header>
       <p className="brief">{act.brief}</p>
@@ -65,13 +67,22 @@ export function Activity({ act, done, children }) {
   );
 }
 
-export function RoundPills({ label, count, cur, solved, onPick }) {
+// Which round is showing: ‹ 3 of 15 ›, with a strip that shows solved rounds and jumps straight to one
+export function RoundPills({ label = "Round", count, cur, solved, onPick }) {
+  const name = label.toLowerCase();
   return (
-    <div className="rounds">
+    <div className="rounds" role="group" aria-label={label}>
       <span className="lbl">{label}</span>
-      {Array.from({ length: count }, (_, k) => (
-        <button key={k} className={cx("pill", solved.has(k) && "ok")} type="button" aria-pressed={k === cur} onClick={() => onPick(k)}>{k + 1}</button>
-      ))}
+      <button className="btn round-step" type="button" aria-label={`Previous ${name}`} disabled={cur === 0} onClick={() => onPick(cur - 1)}>‹</button>
+      <span className="round-now" aria-live="polite">{cur + 1} <span>of {count}</span></span>
+      <button className="btn round-step" type="button" aria-label={`Next ${name}`} disabled={cur === count - 1} onClick={() => onPick(cur + 1)}>›</button>
+      <span className="round-strip">
+        {Array.from({ length: count }, (_, k) => (
+          <button key={k} type="button" className={cx("round-seg", solved.has(k) && "ok")} aria-pressed={k === cur}
+            aria-label={`${label} ${k + 1}${solved.has(k) ? ", solved" : ""}`} title={`${label} ${k + 1}`} onClick={() => onPick(k)} />
+        ))}
+      </span>
+      <span className="round-solved">{solved.size} solved</span>
     </div>
   );
 }
