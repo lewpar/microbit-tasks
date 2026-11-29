@@ -9,7 +9,7 @@ export const meta = {
   "key": "ictprg302-files-progress",
   "chKey": "ictprg302-files-challenges",
   "next": {
-    "href": "../index.html",
+    "href": "/",
     "label": "All labs done? Back to the course →"
   },
   "psKeywords": [

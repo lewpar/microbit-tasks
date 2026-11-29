@@ -1,27 +1,10 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import { resolve } from "node:path";
 
-// The home page plus one HTML entry per React lab, at the same paths as the original course (loops-lab/index.html ...).
-// Labs not ported yet are copied into public/ by tools/sync-home.mjs and shipped as they are.
+// One page (index.html) for the whole site: React Router shows the home page or a lab from the address
+// after #, and each lab is split into its own chunk that loads when it's opened.
 // base "./" keeps every link relative, so the built dist/ folder works from any LMS or web folder.
 export default defineConfig({
   base: "./",
-  plugins: [react()],
-  build: {
-    rollupOptions: {
-      input: {
-        home: resolve(__dirname, "index.html"),
-        "practice-lab": resolve(__dirname, "practice-lab/index.html"),
-        "selection-lab": resolve(__dirname, "selection-lab/index.html"),
-        "loops-lab": resolve(__dirname, "loops-lab/index.html"),
-        "datatypes-strings-lab": resolve(__dirname, "datatypes-strings-lab/index.html"),
-        "lists-lab": resolve(__dirname, "lists-lab/index.html"),
-        "file-lab": resolve(__dirname, "file-lab/index.html"),
-        "plan-code-lab": resolve(__dirname, "plan-code-lab/index.html"),
-        "practice-assessment": resolve(__dirname, "practice-assessment/index.html"),
-        "practice-assessment-2": resolve(__dirname, "practice-assessment-2/index.html")
-      }
-    }
-  }
+  plugins: [react()]
 });

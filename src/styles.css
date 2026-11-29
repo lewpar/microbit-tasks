@@ -84,7 +84,7 @@ code, .mono { font-family: var(--f-mono); }
 .nav-group + .nav-group { border-top: 1px solid var(--line); padding-top: 6px; }
 .nav-topic {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; text-align: left;
-  font: 800 1rem var(--f-display); color: var(--ink); background: none; border: 0; border-radius: 8px; padding: 8px 10px; cursor: pointer;
+  font: 800 1rem var(--f-display); color: var(--ink); background: none; border: 0; border-radius: 8px; padding: 8px 10px; cursor: pointer; text-decoration: none;
 }
 .nav-topic:hover { background: var(--sunk); }
 .nav-count { font: 600 .72rem var(--f-mono); color: var(--muted); font-variant-numeric: tabular-nums; }

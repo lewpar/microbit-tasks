@@ -18,7 +18,7 @@ export const meta = {
   "key": "ictprg302-assessment2-progress",
   "chKey": "ictprg302-assessment2-challenges",
   "next": {
-    "href": "../index.html",
+    "href": "/",
     "label": "Back to all labs →"
   },
   "psKeywords": [

@@ -2,6 +2,7 @@
    code it and test it. One scenario per tab. Students' work is kept in localStorage; which steps
    are done is also saved as a progress set, so the home page can show it like the other labs. */
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import Shell, { NameField, Pager, ResetButton, useStudentName } from "../../components/Shell.jsx";
 import { errorHelp, errorKind, errorType } from "../../lib/errorHelp.js";
 import { addPsKeywords, hl, psHl } from "../../lib/highlight.js";
@@ -24,15 +25,11 @@ function loadWork() {
     return sc;
   } catch (e) { return {}; }
 }
-// "#scenario" opens a scenario's brief, "#scenario/step" one of its steps ("hand" is Hand in)
+// /plan-code-lab/scenario opens a scenario's brief, /plan-code-lab/scenario/step one of its steps ("hand" is Hand in)
 const VIEWS = ["", ...STEPS.map(([k]) => k), "hand"];
-const placeFromHash = () => {
-  try {
-    const [t, v = ""] = location.hash.slice(1).split("/");
-    if (SCENARIOS.some(s => s.id === t)) return { tab: t, view: VIEWS.includes(v) ? v : "" };
-  } catch (e) { /* ignore */ }
-  return { tab: SCENARIOS[0].id, view: "" };
-};
+const placeOf = (tab, view = "") => SCENARIOS.some(s => s.id === tab)
+  ? { tab, view: VIEWS.includes(view) ? view : "" }
+  : { tab: SCENARIOS[0].id, view: "" };
 
 // The flowchart builder addresses a node by its path, e.g. "1.no.0" is the first step on the No branch of step 2
 function listIn(flow, path) {
@@ -46,7 +43,9 @@ function nodeIn(flow, p) { const parts = p.split("."), i = +parts.pop(); return 
 
 export default function PlanCodeLab() {
   const [work, setWork] = useState(loadWork);
-  const [place, setPlace] = useState(placeFromHash);
+  const params = useParams(), navigate = useNavigate();
+  const place = placeOf(params.topic, params.view);
+  const pathOf = (tab, view = "") => `/${params.lab}/${tab}${view ? "/" + view : ""}`;
   const [name, setName] = useStudentName();
   const [briefOpen, setBriefOpen] = useState(true);
   const sc = SCENARIOS.find(x => x.id === place.tab) || SCENARIOS[0];
@@ -65,16 +64,11 @@ export default function PlanCodeLab() {
     }, 250);
     return () => clearTimeout(t);
   }, [work, allDone]);
-  useEffect(() => {
-    const onHash = () => setPlace(placeFromHash());
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
-  }, []);
 
   const upd = fn => setWork(prev => { const cur = clone(prev[sc.id] || blankWork(sc)); fn(cur); return { ...prev, [sc.id]: cur }; });
+  // Moving around inside the lab replaces the address rather than adding to history, so Back leaves the lab
   function go(tab, view = "") {
-    setPlace({ tab, view });
-    try { history.replaceState(null, "", "#" + tab + (view ? "/" + view : "")); } catch (e) { /* ignore */ }
+    navigate(pathOf(tab, view), { replace: true });
     window.scrollTo({ top: 0 });
   }
   function reset() {
@@ -100,7 +94,7 @@ export default function PlanCodeLab() {
   const prev = at > 0 ? { label: "← " + title(flat[at - 1]), onClick: () => go(flat[at - 1].x.id, flat[at - 1].v) } : null;
   const next = at < flat.length - 1
     ? { label: (flat[at + 1].v === "" ? "Next scenario: " + flat[at + 1].x.tab : title(flat[at + 1])) + " →", onClick: () => go(flat[at + 1].x.id, flat[at + 1].v) }
-    : { label: "Back to all labs →", href: "../index.html" };
+    : { label: "Back to all labs →", to: "/" };
 
   const menu = <>
     <p className="menu-note">No sign-in: your work is saved in this browser. Hand it in with <b>Copy my work</b> at the end of each scenario.</p>
@@ -121,7 +115,7 @@ export default function PlanCodeLab() {
 
   return (
     <Shell title="Plan It, Code It" progress={{ done: SCENARIOS.reduce((n, x) => n + count(x), 0), total: SCENARIOS.length * 5 }}
-      groups={groups} current={{ group: sc.id, item: place.view }} onGo={go} menu={menu}
+      groups={groups} current={{ group: sc.id, item: place.view }} pathOf={pathOf} menu={menu}
       note="Code runs in a simulator on this page. Test it on a real board in the micro:bit Python editor.">
       <div key={sc.id} className="pc-enter topic">
         <section className="intro pc-intro" hidden={show("")}>

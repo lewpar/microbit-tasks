@@ -155,7 +155,8 @@ const meta = {
   title: brand.replace(/^ICTPRG302 /, ""),
   key,
   chKey,
-  next: next ? { href: next[1], label: text(next[2]) } : null,
+  // The original page linked to ../<lab>/index.html; the app's address for that lab is /<lab> (/ for the home page)
+  next: next ? { href: next[1].replace(/^\.\.\/(?:([^/]+)\/)?index\.html$/, (m, lab) => "/" + (lab || "")), label: text(next[2]) } : null,
   psKeywords: psExtra ? JSON.parse(psExtra) : []
 };
 

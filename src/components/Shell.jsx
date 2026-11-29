@@ -1,22 +1,24 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import ThemeToggle from "./ThemeToggle.jsx";
 import { cx } from "./ui.jsx";
 
 /* The lab page frame: a top bar, a sidebar with the lab's contents, and one view at a time in the main area.
    groups: [{ id, title, count, open, items: [{ id, label, status: "done" | "todo" | "build" | "intro" }] }]
-   current: { group, item } · onGo(group, item) · menu: the contents of the "Print & reset" menu */
-export default function Shell({ title, progress, groups, current, onGo, menu, note, children }) {
+   current: { group, item } · pathOf(group, item): the address of an item · menu: the contents of the "Print & reset" menu */
+export default function Shell({ title, progress, groups, current, pathOf, menu, note, children }) {
   const [navOpen, setNavOpen] = useState(false);
   const curGroup = groups.find(g => g.id === current.group);
   const curItem = curGroup && curGroup.items.find(i => i.id === current.item);
   const pct = progress.total ? Math.round(100 * progress.done / progress.total) : 0;
 
-  function go(g, i) { setNavOpen(false); onGo(g, i); }
+  // Moving inside a lab replaces the address (Back leaves the lab) and starts the new view at the top
+  function went() { setNavOpen(false); window.scrollTo({ top: 0 }); }
 
   return (
     <div className="shell">
       <header className="shell-top">
-        <a className="shell-home" href="../index.html">← All labs</a>
+        <Link className="shell-home" to="/">← All labs</Link>
         <h1 className="shell-title">{title}</h1>
         <div className="shell-progress" title={`${progress.done} of ${progress.total} done`}>
           <div className="shell-bar" role="progressbar" aria-label="Lab progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow={pct}><i style={{ width: pct + "%" }} /></div>
@@ -38,20 +40,20 @@ export default function Shell({ title, progress, groups, current, onGo, menu, no
             const isCur = g.id === current.group;
             return (
               <div key={g.id} className={cx("nav-group", isCur && "cur")}>
-                <button type="button" className="nav-topic" aria-expanded={isCur} onClick={() => go(g.id, g.items[0].id)}>
+                <Link className="nav-topic" to={pathOf(g.id, g.items[0].id)} replace onClick={went}>
                   <span>{g.title}</span>
                   {g.count && <span className="nav-count">{g.count}</span>}
-                </button>
+                </Link>
                 {isCur && (
                   <ol className="nav-items">
                     {g.items.map(it => (
                       <li key={it.id}>
-                        <a href={"#" + g.id + (it.id ? "/" + it.id : "")} aria-current={it.id === current.item ? "page" : undefined}
-                          className={cx("nav-item", "is-" + it.status)} onClick={e => { e.preventDefault(); go(g.id, it.id); }}>
+                        <Link to={pathOf(g.id, it.id)} replace onClick={went} aria-current={it.id === current.item ? "page" : undefined}
+                          className={cx("nav-item", "is-" + it.status)}>
                           <span className="nav-dot" aria-hidden="true">{it.status === "done" ? "✓" : ""}</span>
                           <span className="nav-label">{it.label}</span>
                           {it.status === "done" && <span className="sr-only"> (done)</span>}
-                        </a>
+                        </Link>
                       </li>
                     ))}
                   </ol>
@@ -113,10 +115,10 @@ export function ResetButton({ label, confirmLabel, onReset }) {
   );
 }
 
-// Previous / next at the bottom of a view. Each side is null or { label, onClick } or { label, href }.
+// Previous / next at the bottom of a view. Each side is null, { label, onClick } or { label, to } (another page).
 export function Pager({ prev, next }) {
-  const side = (s, cls) => !s ? <span /> : s.href
-    ? <a className={"btn " + cls} href={s.href}>{s.label}</a>
+  const side = (s, cls) => !s ? <span /> : s.to
+    ? <Link className={"btn " + cls} to={s.to}>{s.label}</Link>
     : <button type="button" className={"btn " + cls} onClick={s.onClick}>{s.label}</button>;
   return <nav className="pager" aria-label="Previous and next">{side(prev, "")}{side(next, "primary")}</nav>;
 }

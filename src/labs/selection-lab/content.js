@@ -10,7 +10,7 @@ export const meta = {
   "key": "ictprg302-selection-progress",
   "chKey": "ictprg302-selection-challenges",
   "next": {
-    "href": "../loops-lab/index.html",
+    "href": "/loops-lab",
     "label": "Next: Loops Lab →"
   },
   "psKeywords": []

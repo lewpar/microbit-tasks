@@ -6,7 +6,7 @@ Usage (from this folder):
 Copies the lab list (titles, outcomes, slides, topics, activities) that build_course.py embedded
 in ../ICTPRG302-Python-Labs/index.html into src/home/labs.json, then lists each lab. Every lab is
 a React lab in src/labs/; one that isn't yet gets a warning, because its home page link won't work
-until it's ported (see "Porting another lab" in the README).
+until it's ported and listed in src/labs/index.js (see "Porting another lab" in the README).
 
 Run it again after rebuilding the original course.
 */
@@ -28,8 +28,8 @@ console.log(`Wrote src/home/labs.json: ${labs.length} labs`);
 
 let missing = 0;
 for (const lab of labs) {
-  if (fs.existsSync(path.join(ROOT, "src", "labs", lab.folder))) { console.log(`react   ${lab.folder}`); continue; }
+  if (fs.existsSync(path.join(ROOT, "src", "labs", lab.folder, "lab.jsx"))) { console.log(`react   ${lab.folder}`); continue; }
   missing++;
-  console.log(`MISSING ${lab.folder}: no src/labs/${lab.folder} yet, so its home page link won't work. Port it with tools/extract-lab.mjs.`);
+  console.log(`MISSING ${lab.folder}: no src/labs/${lab.folder}/lab.jsx yet, so its home page link won't work. Port it with tools/extract-lab.mjs.`);
 }
 if (missing) process.exitCode = 1;

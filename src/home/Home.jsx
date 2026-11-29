@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import Board from "../components/Board.jsx";
 import ThemeToggle from "../components/ThemeToggle.jsx";
 import { useRunner } from "../components/ui.jsx";
 import { ignoreCancel } from "../lib/microbit.js";
 import EXTRA_LABS from "./extraLabs.js";
 import COURSE_LABS from "./labs.json";
+import "./home.css";
 
-const LABS = [...COURSE_LABS, ...EXTRA_LABS];
+// Every lab, in course order (also used for each lab page's tab title and icon)
+export const LABS = [...COURSE_LABS, ...EXTRA_LABS];
 const NUMBER_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -26,9 +29,11 @@ function readState() {
   });
 }
 
-// Links straight to an activity: "#topic/activity" (Plan It, Code It names its steps without the scenario prefix)
+// The address of a lab, a topic in it, or one activity: /loops-lab/while-loops/w3
+// (Plan It, Code It names its steps without the scenario prefix)
 function actHref(lab, topic, act) {
-  const base = `${lab.folder}/index.html#${topic.id}`;
+  if (!topic) return `/${lab.folder}`;
+  const base = `/${lab.folder}/${topic.id}`;
   if (!act) return base;
   if (lab.folder === "plan-code-lab") return `${base}/${act.id.slice(topic.id.length + 1)}`;
   return `${base}/${act.id}`;
@@ -63,14 +68,14 @@ export default function Home() {
   const pct = all ? Math.round(100 * allDone / all) : 0;
   const resume = state.find(x => x.next);
   let cont;
-  if (!resume) cont = { where: "Every activity is done. Review any lab below.", text: "Review Lab 1 →", href: `${LABS[0].folder}/index.html` };
-  else if (allDone === 0) cont = { where: `Lab 1 · ${resume.lab.title}`, text: "Start →", href: `${resume.lab.folder}/index.html`, first: true };
+  if (!resume) cont = { where: "Every activity is done. Review any lab below.", text: "Review Lab 1 →", href: actHref(LABS[0]) };
+  else if (allDone === 0) cont = { where: `Lab 1 · ${resume.lab.title}`, text: "Start →", href: actHref(resume.lab), first: true };
   else cont = { where: `Lab ${resume.i + 1} · ${resume.lab.title.replace(/ Lab$/, "")} → ${resume.next.topic.title} → ${resume.next.act.title}`, text: "Continue →", href: actHref(resume.lab, resume.next.topic, resume.next.act) };
 
-  return <>
+  return <div className="home">
     <header className="home-top">
       <div className="home-top-inner">
-        <a className="logo" href="#top"><span className="logo-mark" aria-hidden="true">py</span><span>Python labs</span></a>
+        <Link className="logo" to="/" onClick={() => window.scrollTo({ top: 0 })}><span className="logo-mark" aria-hidden="true">py</span><span>Python labs</span></Link>
         <label className="search">
           <span className="sr-only">Search activities</span>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
@@ -81,7 +86,7 @@ export default function Home() {
       </div>
     </header>
 
-    <main className="wrap" id="top">
+    <main className="wrap">
       {query.trim() && <Finder state={state} query={query} setQuery={setQuery} />}
 
       <section className="hero">
@@ -94,7 +99,7 @@ export default function Home() {
               <p className="eyebrow">{cont.first ? "Start here" : "Pick up where you left off"}</p>
               <p className="resume-where">{cont.where}</p>
             </div>
-            <a className="btn primary" href={cont.href}>{cont.text}</a>
+            <Link className="btn primary" to={cont.href}>{cont.text}</Link>
           </div>
           <div className="overall">
             <div className="bar" role="progressbar" aria-label="Course progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow={pct}><i style={{ width: pct + "%" }} /></div>
@@ -125,11 +130,11 @@ export default function Home() {
     </main>
 
     <footer>No sign-in needed. Progress is saved in the browser you use, so it won't follow you to another computer. Inside a lab, <b>Print &amp; reset</b> (top right) prints your results or starts that lab again.</footer>
-  </>;
+  </div>;
 }
 
 function LabCard({ lab, i, done, n, total, pct, next }) {
-  const href = `${lab.folder}/index.html`;
+  const href = actHref(lab);
   const prev = i > 0 ? LABS[i - 1] : null;
   const hid = lab.folder + "-h";
   const complete = n === total;
@@ -139,7 +144,7 @@ function LabCard({ lab, i, done, n, total, pct, next }) {
         <img src={lab.icon} alt="" />
         <div>
           <p className="step">Lab {i + 1}</p>
-          <h3 id={hid}><a href={href}>{lab.title}</a></h3>
+          <h3 id={hid}><Link to={href}>{lab.title}</Link></h3>
         </div>
         {complete && <span className="done-txt">✓ Done</span>}
       </div>
@@ -150,8 +155,8 @@ function LabCard({ lab, i, done, n, total, pct, next }) {
       </div>
       <div className="lab-actions">
         {n > 0 && next
-          ? <a className="btn primary" href={actHref(lab, next.topic, next.act)}>Continue →</a>
-          : <a className={"btn" + (n === 0 ? " primary" : "")} href={href}>{complete ? "Review" : "Open"} →</a>}
+          ? <Link className="btn primary" to={actHref(lab, next.topic, next.act)}>Continue →</Link>
+          : <Link className={"btn" + (n === 0 ? " primary" : "")} to={href}>{complete ? "Review" : "Open"} →</Link>}
       </div>
       <details className="inside">
         <summary>What's inside: {plural(lab.topics.length, "topic", "topics")}</summary>
@@ -165,7 +170,7 @@ function LabCard({ lab, i, done, n, total, pct, next }) {
               {lab.topics.map(t => (
                 <li key={t.id}>
                   <details>
-                    <summary><a href={actHref(lab, t)}>{t.title}</a> <span className="count">{t.acts.filter(a => done.has(a.id)).length}/{t.acts.length}</span></summary>
+                    <summary><Link to={actHref(lab, t)}>{t.title}</Link> <span className="count">{t.acts.filter(a => done.has(a.id)).length}/{t.acts.length}</span></summary>
                     {/* leads come from the lab pages and can contain <code> */}
                     <p className="lead" dangerouslySetInnerHTML={{ __html: t.lead }} />
                     <ol className="acts">
@@ -174,7 +179,7 @@ function LabCard({ lab, i, done, n, total, pct, next }) {
                         return (
                           <li key={a.id} className={d ? "is-done" : ""}>
                             <span className="dot" aria-hidden="true" />
-                            <a className="t" href={actHref(lab, t, a)}><small>{a.tag}</small>{a.title}</a>
+                            <Link className="t" to={actHref(lab, t, a)}><small>{a.tag}</small>{a.title}</Link>
                             <span className="s">{d ? "Done" : "To do"}</span>
                           </li>
                         );
@@ -286,7 +291,7 @@ function Finder({ state, query, setQuery }) {
       <ol className="hits">
         {shown.map(r => (
           <li key={r.lab.folder + r.act.id} className={r.done ? "is-done" : ""}>
-            <a href={actHref(r.lab, r.topic, r.act)}>
+            <Link to={actHref(r.lab, r.topic, r.act)}>
               <span className="dot" aria-hidden="true" />
               <span className="hit-main">
                 <span className="hit-title">{r.act.title}</span>
@@ -294,7 +299,7 @@ function Finder({ state, query, setQuery }) {
                 <span className="hit-brief">{r.act.brief}</span>
               </span>
               <span className="hit-status">{r.done ? "Done" : "To do"}</span>
-            </a>
+            </Link>
           </li>
         ))}
       </ol>

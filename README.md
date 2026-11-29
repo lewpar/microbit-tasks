@@ -15,13 +15,17 @@ npm run sync       # refresh the home page lab list from the original course
 Run `npm run check` after editing a lab's `content.js`. It lists anything a student couldn't finish
 (a wrong answer, a model solution that fails its own check, a line without a tooltip).
 
-The build uses relative paths, so `dist/` works from any folder. Progress is saved under the same
+The site is one React app (`index.html` → `src/main.jsx`). React Router picks the page from the address after
+`#`: `#/` is the home page, `#/loops-lab` a lab, `#/loops-lab/while-loops/w3` one activity (`.../build` for a
+topic's challenges). Hash addresses need no server set-up, so `dist/` works on GitHub Pages, an LMS, or any
+folder. Each lab is a separate chunk that loads when it's first opened. Progress is saved under the same
 localStorage keys as the original pages.
 
 ## Where things live
 
 | To change | Edit |
 |---|---|
+| Which labs exist and their addresses | `src/labs/index.js` (one entry per lab); routes are in `src/main.jsx` |
 | Questions, programs, flowcharts, challenges | `src/labs/<lab>/content.js` |
 | Topic intros, activity titles and order | `topics` in the same `content.js` |
 | How an activity type behaves | `src/activities/*.jsx` (the `kind` in content.js picks the component) |
@@ -42,8 +46,8 @@ Every course lab is ported. If the original course gains a lab, `npm run sync` l
 
 1. `node tools/extract-lab.mjs <lab>` writes `src/labs/<lab>/content.js` from the original page.
    Activities the page builds with a one-off script come out as `{ kind: "<id>", data: null }`.
-2. Copy `src/labs/loops-lab/main.jsx` and `loops-lab/index.html` for the new lab, and add it to `input` in
-   `vite.config.js`. For one-off activities, copy `src/labs/selection-lab/main.jsx` instead and write them in
+2. Copy `src/labs/loops-lab/lab.jsx` for the new lab and add it to `LAB_PAGES` in `src/labs/index.js`.
+   For one-off activities, copy `src/labs/selection-lab/lab.jsx` instead and write them in
    `src/labs/<lab>/custom.jsx`.
 3. Any activity `kind` that isn't in `src/activities/index.js` yet needs a component. The original page's
    `make<Kind>` function is the spec.
@@ -58,9 +62,9 @@ clears the passes but keeps students' code.
 
 ## Plan It, Code It
 
-Lab 7, at `plan-code-lab/index.html`. Students take a client brief through five steps: inputs / processing /
+Lab 7, at `#/plan-code-lab`. Students take a client brief through five steps: inputs / processing /
 outputs, pseudocode, a flowchart they build shape by shape, micro:bit Python, and a test table. There are three
-scenarios (cinema tickets, canteen till, PIN locker), one per tab.
+scenarios (cinema tickets, canteen till, PIN locker), each in the sidebar with its five steps.
 
 | To change | Edit |
 |---|---|

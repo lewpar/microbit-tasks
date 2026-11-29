@@ -1,4 +1,5 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import * as KINDS from "./activities/index.js";
 import Challenges from "./components/Challenges.jsx";
 import CodeLab from "./components/CodeLab.jsx";
@@ -47,14 +48,11 @@ function viewsOf(topics, challenges) {
   ]);
 }
 
-// "#topic" opens a topic's intro, "#topic/activity" an activity, "#topic/build" its challenges
-function placeFromHash(views) {
-  try {
-    const [t, v = ""] = decodeURIComponent(location.hash.replace("#", "")).split("/");
-    const hit = views.find(x => x.topic.id === t && x.view === v);
-    if (hit) return { topic: hit.topic.id, view: hit.view };
-  } catch (e) { /* ignore */ }
-  return { topic: views[0].topic.id, view: "" };
+// /lab/topic opens a topic's intro, /lab/topic/activity an activity, /lab/topic/build its challenges.
+// Anything else (just /lab, or an old link) opens the first topic's intro.
+function placeOf(views, topic, view = "") {
+  const hit = views.find(x => x.topic.id === topic && x.view === view);
+  return hit ? { topic: hit.topic.id, view: hit.view } : { topic: views[0].topic.id, view: "" };
 }
 
 export default function LabPage({ lab }) {
@@ -66,21 +64,17 @@ export default function LabPage({ lab }) {
   const code = useCodeStore(meta.key.replace(/-progress$/, "") + "-code");
   const labs = useRef({});
   const [views] = useState(() => viewsOf(topics, challenges));
-  const [place, setPlace] = useState(() => placeFromHash(views));
+  const params = useParams(), navigate = useNavigate();
+  const place = placeOf(views, params.topic, params.view);
+  const pathOf = (topic, view = "") => `/${params.lab}/${topic}${view ? "/" + view : ""}`;
   const [name, setName] = useStudentName();
-
-  useEffect(() => {
-    const onHash = () => setPlace(placeFromHash(views));
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
-  }, [views]);
 
   // One stable callback per activity, so finishing one doesn't re-render the others
   const [onDone] = useState(() => Object.fromEntries(topics.flatMap(t => t.acts).map(a => [a.id, () => updateDone(s => s.add(a.id))])));
 
+  // Moving around inside a lab replaces the address rather than adding to history, so Back leaves the lab
   function go(topic, view = "") {
-    setPlace({ topic, view });
-    try { history.replaceState(null, "", "#" + topic + (view ? "/" + view : "")); } catch (e) { /* ignore */ }
+    navigate(pathOf(topic, view), { replace: true });
     window.scrollTo({ top: 0 });
   }
   function resetProgress() {
@@ -113,7 +107,7 @@ export default function LabPage({ lab }) {
   const prev = at > 0 ? { label: prevLabel(views[at - 1]), onClick: () => go(views[at - 1].topic.id, views[at - 1].view) } : null;
   const next = at < views.length - 1
     ? { label: views[at].view === "" && views[at + 1].act ? "Start: " + views[at + 1].act.title + " →" : label(views[at + 1]), onClick: () => go(views[at + 1].topic.id, views[at + 1].view) }
-    : meta.next ? { label: meta.next.label, href: meta.next.href } : { label: "Back to all labs →", href: "../index.html" };
+    : meta.next ? { label: meta.next.label, to: meta.next.href } : { label: "Back to all labs →", to: "/" };
 
   const menu = <>
     <p className="menu-note">No sign-in: your progress is saved in this browser.</p>
@@ -124,7 +118,7 @@ export default function LabPage({ lab }) {
 
   return <TipProvider>
     <Shell title={meta.title || meta.brand} progress={{ done: allActs.filter(a => done.has(a.id)).length, total: allActs.length }}
-      groups={groups} current={{ group: place.topic, item: place.view }} onGo={go} menu={menu}
+      groups={groups} current={{ group: place.topic, item: place.view }} pathOf={pathOf} menu={menu}
       note="Code runs in a simulator on this page. Test it on a real board in the micro:bit Python editor.">
       {topics.map(t => {
         const here = t.id === place.topic;

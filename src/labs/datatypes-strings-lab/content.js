@@ -11,7 +11,7 @@ export const meta = {
   "key": "ictprg302-datatypes-progress",
   "chKey": "ictprg302-datatypes-challenges",
   "next": {
-    "href": "../lists-lab/index.html",
+    "href": "/lists-lab",
     "label": "Next: Lists Lab →"
   },
   "psKeywords": []

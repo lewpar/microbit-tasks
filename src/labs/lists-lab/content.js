@@ -10,7 +10,7 @@ export const meta = {
   "key": "ictprg302-lists-progress",
   "chKey": "ictprg302-lists-challenges",
   "next": {
-    "href": "../file-lab/index.html",
+    "href": "/file-lab",
     "label": "Next: File Lab →"
   },
   "psKeywords": [

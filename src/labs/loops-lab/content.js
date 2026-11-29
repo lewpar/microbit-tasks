@@ -12,7 +12,7 @@ export const meta = {
   "key": "ictprg302-loops-progress",
   "chKey": "ictprg302-loops-challenges",
   "next": {
-    "href": "../datatypes-strings-lab/index.html",
+    "href": "/datatypes-strings-lab",
     "label": "Next: Data Types & Strings Lab →"
   },
   "psKeywords": [
