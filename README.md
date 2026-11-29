@@ -7,7 +7,7 @@ here: **Plan It, Code It** (see below) and Practice 1 and 2.
 ```sh
 npm install
 npm run dev        # http://localhost:5173/ (home page)
-npm run build      # static site in dist/ (upload dist/ to the website or LMS)
+npm run build      # static site in docs/ (GitHub Pages publishes it; or upload docs/ to a website or LMS)
 npm run check      # check every React lab's content: answers, solutions, tooltips (no browser needed)
 npm run sync       # refresh the home page lab list from the original course
 ```
@@ -17,9 +17,12 @@ Run `npm run check` after editing a lab's `content.js`. It lists anything a stud
 
 The site is one React app (`index.html` → `src/main.jsx`). React Router picks the page from the address after
 `#`: `#/` is the home page, `#/loops-lab` a lab, `#/loops-lab/while-loops/w3` one activity (`.../build` for a
-topic's challenges). Hash addresses need no server set-up, so `dist/` works on GitHub Pages, an LMS, or any
+topic's challenges). Hash addresses need no server set-up, so `docs/` works on GitHub Pages, an LMS, or any
 folder. Each lab is a separate chunk that loads when it's first opened. Progress is saved under the same
 localStorage keys as the original pages.
+
+`docs/` is committed, so GitHub Pages can publish it straight from the branch (Settings → Pages → Deploy from
+a branch → `main`, folder `/docs`). Run `npm run build` and commit `docs/` whenever you change the site.
 
 ## Where things live
 

@@ -5,7 +5,7 @@ import Home, { LABS } from "./home/Home.jsx";
 import { LAB_PAGES } from "./labs/index.js";
 
 /* The whole site is one React app. Addresses use the part after # (#/loops-lab/while-loops/w3),
-   so the built dist/ folder works on any static host or LMS without server set-up. */
+   so the built docs/ folder works on any static host or LMS without server set-up. */
 
 const SITE_TITLE = "ICTPRG302 Python Labs";
 const SITE_ICON = document.querySelector('link[rel="icon"]')?.getAttribute("href");

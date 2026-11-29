@@ -1,0 +1,1 @@
+import{j as a,_ as s,l as r,$ as o}from"./index-B34UrY69.js";import{L as t}from"./LabPage-8-Yr7NYW.js";import"./styles-DYyT5X64.js";r(o.psKeywords);function d(){return a.jsx(t,{lab:s})}export{d as default};
