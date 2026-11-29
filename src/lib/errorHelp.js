@@ -9,8 +9,16 @@ import { esc } from "./highlight.js";
 import { IMAGES } from "./microbit.js";
 
 const c = s => `<code>${esc(s)}</code>`;
-const KEYWORDS = ["while", "for", "if", "elif", "else", "def", "return", "import", "from", "break", "pass", "in", "not", "and", "or", "True", "False", "None"];
-const FUNCTIONS = ["print", "sleep", "input", "int", "str", "float", "len", "range", "temperature"];
+const KEYWORDS = ["while", "for", "if", "elif", "else", "def", "return", "import", "from", "with", "as", "break", "pass", "in", "not", "and", "or", "True", "False", "None"];
+const FUNCTIONS = ["print", "sleep", "input", "int", "str", "float", "len", "range", "temperature", "open", "list", "type", "min", "max", "round", "abs"];
+const OS_FUNCTIONS = ["listdir", "remove", "size"];
+// The methods the simulator runs on each kind of value, for spotting a misspelt one
+const METHODS = {
+  str: ["upper", "lower", "strip", "replace", "split", "startswith", "endswith", "find", "count", "isdigit"],
+  list: ["append", "insert", "remove", "pop", "index", "count", "sort", "reverse"],
+  TextIOWrapper: ["read", "readlines", "write", "close"]
+};
+const KIND = { Image: "A picture (an Image)", function: "A function", str: "Text (a str)", list: "A list", TextIOWrapper: "An open file", int: "A whole number (an int)", float: "A decimal number (a float)", bool: "True or False", NoneType: "None" };
 const DOTTED = [
   "display.scroll", "display.show", "display.clear", "display.set_pixel", "display.get_pixel", "display.read_light_level",
   "button_a.is_pressed", "button_a.was_pressed", "button_b.is_pressed", "button_b.was_pressed",
@@ -18,11 +26,13 @@ const DOTTED = [
 ];
 // Things the simulator doesn't run yet: an error on these lines may not be the student's fault
 const UNSUPPORTED = [
-  [/^\s*(def|return)\b/, "functions (def and return)"],
-  [/\[/, "lists"],
-  [/^\s*(try|except|with|class)\b|\blambda\b/, "this part of Python"],
+  [/\[[^\]]*:[^\]]*\]/, "slices like <code>[1:3]</code>"],
+  [/\{/, "dictionaries"],
+  [/^\s*def\b.*=/, "default values for parameters"],
+  [/\w\([^()]*\b[a-z_]+\s*=(?!=)/, "keyword arguments like <code>end=\"\"</code>"],
+  [/^\s*(try|except|finally|class|global|nonlocal)\b|\blambda\b/, "this part of Python"],
   [/\bf["']/, "f-strings"],
-  [/^\s*import\s+(?!random|music)|^\s*from\s+(?!microbit\b)/, "this import"]
+  [/^\s*import\s+(?!(random|music|os|microbit)\s*$)|^\s*from\s+(?!(microbit|os|random|music)\b)/, "this import"]
 ];
 
 // How many single-letter changes turn a into b
@@ -47,21 +57,21 @@ function closest(word, names) {
 function variables(lines) {
   const vars = new Map();
   lines.forEach((l, i) => {
-    const m = l.match(/^\s*([A-Za-z_]\w*)\s*(?:[+\-*/]?=)(?!=)/) || l.match(/^\s*for\s+([A-Za-z_]\w*)\s+in\b/);
+    const m = l.match(/^\s*([A-Za-z_]\w*)\s*(?:[+\-*/]?=)(?!=)/) || l.match(/^\s*for\s+([A-Za-z_]\w*)\s+in\b/) || l.match(/^\s*def\s+([A-Za-z_]\w*)/) || l.match(/\bas\s+([A-Za-z_]\w*)\s*:/);
     if (m && !vars.has(m[1])) vars.set(m[1], i + 1);
   });
   return vars;
 }
 // Real Python the simulator doesn't run yet: built-in functions and text / list / file methods
-const NOT_SIMULATED_FN = ["len", "float", "abs", "round", "max", "min", "sum", "open", "listdir", "list", "bool", "type", "chr", "ord", "sorted"];
-const NOT_SIMULATED_METHOD = ["upper", "lower", "replace", "strip", "split", "join", "append", "insert", "remove", "pop", "sort", "count", "index", "read", "write", "close", "startswith", "endswith", "isdigit"];
+const NOT_SIMULATED_FN = ["sum", "bool", "chr", "ord", "sorted", "enumerate", "zip", "dict", "tuple", "set"];
+const NOT_SIMULATED_METHOD = ["join", "format", "title", "capitalize", "isalpha", "isupper", "islower", "lstrip", "rstrip", "index", "extend", "clear", "copy", "readline", "seek", "tell", "flush"];
 const notSimulated = what => `The simulator on this page doesn't run ${what} yet, so your code may still be fine. Try it in the micro:bit Python editor.`;
 const indentOf = l => l.match(/^ */)[0].length;
 const prevLine = (lines, n) => { for (let j = n - 2; j >= 0; j--) if (lines[j].trim() && !lines[j].trim().startsWith("#")) return j + 1; return 0; };
 const isHeader = t => /^(while|for|if|elif|else|def|with)\b/.test(t);
 
 /* ---------- each kind of error ---------- */
-function syntax(t, n) {
+function syntax(t, n, msg = "") {
   let m;
   if (/[“”‘’]/.test(t)) return `Line ${n} has curly quotes (“ ” or ‘ ’), which often come from copying out of a document. Python needs straight ones: ${c('"')} or ${c("'")}.`;
   const dq = (t.match(/"/g) || []).length, sq = (t.replace(/"[^"]*"/g, "").match(/'/g) || []).length;
@@ -76,6 +86,10 @@ function syntax(t, n) {
   if (/^for\s+\w+\s*=/.test(t)) return `In Python a counting loop is written ${c("for i in range(5):")}, not with = and "to".`;
   if (isHeader(t) && !/:\s*(#.*)?$/.test(t)) return `Lines that start with ${c(t.split(/\b/)[0])} need a colon ${c(":")} at the end.`;
   if (/^(if|elif|while)\b.*[^=!<>]=[^=]/.test(t)) return `Line ${n} uses a single ${c("=")} in a condition. To compare, use ${c("==")}; a single ${c("=")} stores a value.`;
+  if (/can't assign to literal/.test(msg)) return `Line ${n} tries to store a value in something that isn't a variable. The variable name goes on the left of ${c("=")} and the value on the right, like ${c("speed = 10")}.`;
+  if (/'return' outside function/.test(msg)) return `${c("return")} only works inside a function. Indent line ${n} so it's inside the ${c("def")} block, or remove it.`;
+  if (/^def\b/.test(t) && !/^def\s+[A-Za-z_]\w*\s*\(/.test(t)) return `A ${c("def")} line needs a name, brackets and a colon, even with no parameters: ${c("def show_heart():")}.`;
+  if (/^def\s+\w+\s*\([^)]*[^\w\s,)][^)]*\)/.test(t) || /^def\s+\w+\s*\(\s*\d/.test(t)) return `The brackets in a ${c("def")} line hold parameter names (like ${c("times")}), not values. Put the values in the call instead.`;
   if (/\+\+|--\s*$/.test(t)) return `Python has no ${c("++")} or ${c("--")}. To add 1, write it out: ${c("count = count + 1")}.`;
   if ((m = t.match(/^([A-Za-z_]\w*)\b/)) && !KEYWORDS.includes(m[1])) {
     const near = closest(m[1], KEYWORDS.concat(FUNCTIONS));
@@ -104,6 +118,8 @@ function indentation(msg, lines, n) {
 function nameError(name, lines, n) {
   const vars = variables(lines);
   if (NOT_SIMULATED_FN.includes(name)) return notSimulated(c(name + "()"));
+  if (OS_FUNCTIONS.includes(name)) return `${c(name + "()")} comes from the ${c("os")} module, so Python only knows it after ${c("from os import *")} at the top of the program.`;
+  if (name === "os") return `To use ${c("os.")} in front of a name, put ${c("import os")} at the top of the program.`;
   if (/^(true|false|none)$/.test(name)) return `${c(name)} needs a capital letter: ${c(name[0].toUpperCase() + name.slice(1))}.`;
   if (/^[A-Z]/.test(name) && [...KEYWORDS, ...FUNCTIONS].includes(name.toLowerCase())) return `Python is case-sensitive: write ${c(name.toLowerCase())}, not ${c(name)}.`;
   if (vars.has(name) && vars.get(name) > n) return `${c(name)} is only created on line ${vars.get(name)}, but line ${n} runs first and needs it already. Set ${c(name)} on a line above line ${n}.`;
@@ -121,6 +137,16 @@ function attributeError(msg, lines, n) {
   if ((m = msg.match(/type object 'Image' has no attribute '(\w+)'/))) {
     const near = closest(m[1], Object.keys(IMAGES));
     return `There's no picture called ${c("Image." + m[1])}.${near ? ` Did you mean ${c("Image." + near)}?` : ""} Pictures you can use include ${Object.keys(IMAGES).slice(0, 7).map(k => c("Image." + k)).join(", ")}.`;
+  }
+  if ((m = msg.match(/^'(\w+)' object has no attribute '(\w+)'/))) {
+    const [, type, name] = m, kind = KIND[type] || `A ${type}`;
+    if (NOT_SIMULATED_METHOD.includes(name)) return notSimulated(c("." + name + "()"));
+    if (type === "NoneType") return `The value before ${c("." + name)} is ${c("None")}. Methods like ${c("append()")} change the list and give back ${c("None")}, so don't store what they return: write ${c("nums.append(4)")}, not ${c("nums = nums.append(4)")}.`;
+    const near = closest(name, METHODS[type] || []);
+    if (near) return `${kind} has no ${c("." + name + "()")}. Did you mean ${c("." + near + "()")}?`;
+    const owner = Object.keys(METHODS).find(k => METHODS[k].includes(name));
+    if (owner) return `${c("." + name + "()")} works on ${{ str: "text", list: "a list", TextIOWrapper: "an open file" }[owner]}, but the value before the dot is ${kind.toLowerCase()}. Check which variable comes before the dot.`;
+    return `${kind} has no ${c("." + name)}.${METHODS[type] ? ` Ones you can use include ${METHODS[type].slice(0, 5).map(x => c("." + x + "()")).join(", ")}.` : ""}`;
   }
   const attr = (msg.match(/attribute '(\w+)'/) || [])[1];
   const t = lines[n - 1] || "";
@@ -157,16 +183,39 @@ function typeError(msg, lines, n) {
   if (/object isn't callable/.test(msg)) return "Something on this line has () after it but isn't a function. Check the spelling of the name before the brackets.";
   if (/range expected 1 to 3 arguments/.test(msg)) return `${c("range()")} needs 1 to 3 numbers: ${c("range(stop)")}, ${c("range(start, stop)")} or ${c("range(start, stop, step)")}.`;
   if (/can't convert float to int/.test(msg)) return `${c("range()")} only takes whole numbers. Use ${c("//")} instead of ${c("/")} to divide, or ${c("int()")} to make a whole number.`;
+  if ((m = msg.match(/can't convert (\w+) to int/)) && /sleep\(/.test(t)) return `${c("sleep()")} needs a number of milliseconds, but it was given ${(KIND[m[1]] || "a " + m[1]).toLowerCase()}. If you passed values to a function, check they're in the right order.`;
   if ((m = msg.match(/can't convert (\w+) to int/))) return m[1] === "str" ? `${c("range()")} needs numbers, not text. If the number came from ${c("input()")}, wrap it in ${c("int()")}.` : `This needs a whole number, but got a ${m[1]}.`;
   if (/can't convert to int/.test(msg)) return `${c("display.set_pixel()")} needs whole numbers: no decimals.`;
   if ((m = msg.match(/'(\w+)' object isn't iterable/))) return m[1] === "int" ? `A for loop can't go through a single number. To count, use ${c("range()")}: ${c("for i in range(5):")}.` : `A for loop can't go through a ${m[1]}. Use ${c("range()")} to count.`;
+  if ((m = msg.match(/function takes (\d+) positional arguments? but (\d+) were given/)) && !/set_pixel/.test(t)) {
+    const name = (t.match(/([A-Za-z_]\w*)\s*\(/) || [])[1];
+    return `${name ? c(name + "()") : "This function"} needs ${m[1]} value${m[1] === "1" ? "" : "s"} in its brackets, one for each parameter in its ${c("def")} line, but this call gives ${m[2]}. Make the call match the ${c("def")}.`;
+  }
+  if (/object with buffer protocol required/.test(msg)) return `${c("write()")} only writes text. Turn a number into text first with ${c("str()")}, for example ${c("file.write(str(score))")}.`;
+  if (/can only concatenate list/.test(msg)) return `${c("+")} only joins a list to another list. To add one item to the end, use ${c(".append(item)")}.`;
+  if ((m = msg.match(/^(list|string|list assignment) indices must be integers, not (\w+)/))) return `The number inside ${c("[ ]")} has to be a whole number, but here it's a ${m[2]}.${m[2] === "str" ? ` If it came from ${c("input()")}, wrap it in ${c("int()")}.` : m[2] === "float" ? ` Use ${c("//")} to divide, or ${c("int()")}.` : ""}`;
+  if ((m = msg.match(/object of type '(\w+)' has no len\(\)/))) return `${c("len()")} counts the items in text or a list, but this is ${(KIND[m[1]] || "a " + m[1]).toLowerCase()}.${m[1] === "int" || m[1] === "float" ? ` To count digits, turn it into text first: ${c("len(str(n))")}.` : ""}`;
+  if ((m = msg.match(/'(\w+)' object isn't subscriptable/))) return `Only text and lists can be used with ${c("[ ]")}, but this is ${(KIND[m[1]] || "a " + m[1]).toLowerCase()}.`;
+  if ((m = msg.match(/'(\w+)' object doesn't support item assignment/))) return m[1] === "str" ? `Text can't be changed one letter at a time. Make new text instead, for example with ${c(".replace()")}.` : `Only a list can have an item changed with ${c("[ ] =")}.`;
+  if (/(append|insert|replace|split|startswith|endswith|find|count)\(\) takes/.test(msg)) return `${c(msg.split("(")[0] + "()")} was given the wrong number of values. ${msg.startsWith("append") ? `It adds one item at a time: ${c("nums.append(5)")}.` : msg.startsWith("insert") ? `It needs a position and an item: ${c("nums.insert(0, 5)")}.` : msg.startsWith("replace") ? `It needs the old text and the new text: ${c('text.replace("a", "b")')}.` : "Check the example in the lesson."}`;
+  if (/cannot be interpreted as an integer/.test(msg)) return `The position given to ${c("insert()")} or ${c("pop()")} has to be a whole number.`;
+  if (/can't multiply sequence by non-int/.test(msg)) return `Text or a list can only be repeated a whole number of times. If the number came from ${c("input()")}, wrap it in ${c("int()")}.`;
+  if (/'in <string>' requires string/.test(msg)) return `To check if something is ${c("in")} some text, the thing on the left must be text too. Use ${c("str()")} on it.`;
+  if (/is not iterable/.test(msg)) return `${c("in")} can only look inside text, a list or a range, not a single value.`;
   if (/function takes 3 positional arguments/.test(msg)) return `${c("display.set_pixel()")} needs three numbers: column, row and brightness, for example ${c("display.set_pixel(2, 2, 9)")}.`;
   if (/__neg__/.test(msg)) return `A minus sign in front only works with a number.`;
   return "Two values on this line don't work together. Check what each one holds by printing it on the line before.";
 }
 
-function valueError(msg) {
+function valueError(msg, t) {
   let m;
+  if ((m = msg.match(/could not convert string to float: (.*)$/))) return `${c("float()")} can only turn text that's a number (like ${c('"2.5"')}) into a number. It was given ${c(m[1])}.`;
+  if (/list\.remove\(x\): x not in list/.test(msg)) return `${c("remove()")} couldn't find that item in the list. Check the spelling and capitals match exactly, or check first with ${c("if item in my_list:")}.`;
+  if (/object not in sequence/.test(msg)) return `${c("index()")} couldn't find that item in the list. Check first with ${c("if item in my_list:")}.`;
+  if (/I\/O operation on closed file/.test(msg)) return `The file was used after it was closed. A file closes when its ${c("with")} block ends, so indent this line to put it inside the ${c("with")} block.`;
+  if ((m = msg.match(/invalid mode: (.*)$/))) return `${c(m[1])} isn't a mode the micro:bit knows. Use ${c('"r"')} to read or ${c('"w"')} to write, in quotes.${/^'a'$/.test(m[1]) ? ` There's no ${c('"a"')} (append) here: read the old content, then write it back with the new text.` : ""}`;
+  if (/empty separator/.test(msg)) return `${c("split()")} can't split on empty text. Give it something to split on, like ${c('" "')}, or leave the brackets empty to split on spaces.`;
+  if (/arg is an empty sequence/.test(msg)) return `The list is empty, so there's no smallest or biggest item. Check it has items first.`;
   if ((m = msg.match(/invalid syntax for integer with base 10: (.*)$/))) {
     const v = m[1];
     if (/^["']\s*-?\d+\.\d+\s*["']$/.test(v)) return `${c("int()")} can't read the decimal ${c(v)}. Use ${c("float()")} for decimals, or type a whole number.`;
@@ -179,6 +228,29 @@ function valueError(msg) {
   return "A value on this line is the right type but not allowed here. Print it on the line before to see what it is.";
 }
 
+function indexError(msg, n) {
+  if (/pop from empty list/.test(msg)) return `The list is empty, so there's nothing for ${c("pop()")} to take off. Check it has items first, for example ${c("if len(nums) > 0:")}.`;
+  if (/list assignment index/.test(msg)) return `Line ${n} tries to change an item the list doesn't have. ${c("[ ] =")} can only change items that are already there: to add a new one, use ${c(".append()")}.`;
+  const what = /string/.test(msg) ? "text" : "list";
+  return `Line ${n} asks for a position the ${what} doesn't have. Counting starts at 0, so ${what === "text" ? "text with 3 letters" : "a list of 3 items"} has positions 0, 1 and 2 (and -1 for the last). Check the number inside ${c("[ ]")}${/pop/.test(msg) ? ` given to ${c("pop()")}` : ""}.`;
+}
+function osError(msg, t, n) {
+  const name = (t.match(/open\(\s*["']([^"']*)["']/) || t.match(/(?:remove|size)\(\s*["']([^"']*)["']/) || [])[1];
+  if (/ENOENT/.test(msg)) return `There's no file called ${name ? c(name) : "that"} yet. ${c('"r"')} can only open a file that already exists: check the name matches exactly, including ${c(".txt")}, or write the file first with ${c('"w"')}.`;
+  if (/isn't open for reading/.test(msg)) return `This file was opened with ${c('"w"')}, which only writes. To read it, open it again with ${c('"r"')}.`;
+  if (/isn't open for writing/.test(msg)) return `This file was opened with ${c('"r"')}, which only reads. To write to it, open it with ${c('"w"')}.`;
+  return `Line ${n} couldn't use a file. Check its name and the mode (${c('"r"')} or ${c('"w"')}).`;
+}
+function importError(msg) {
+  let m;
+  if ((m = msg.match(/cannot import name '(\w+)'/))) return OS_FUNCTIONS.includes(m[1]) ? `${c(m[1])} is in the ${c("os")} module, not here. Use ${c("from os import *")}.` : `That module has no ${c(m[1])}. Check the spelling, or use ${c("*")} to import everything.`;
+  if ((m = msg.match(/no module named '(\w+)'/))) {
+    const near = closest(m[1], ["microbit", "os", "random", "music"]);
+    return near ? `There's no module called ${c(m[1])}. Did you mean ${c(near)}?` : `The simulator knows the ${c("microbit")}, ${c("os")}, ${c("random")} and ${c("music")} modules, not ${c(m[1])}. Functions like ${c("listdir")} are imported from a module, not imported on their own.`;
+  }
+  return "Check the spelling of the import line.";
+}
+
 /* What kind of error it is, in plain English: [name, when Python found it, what this kind of error means].
    "before": Python checks the whole program first, so nothing ran. "while": it stopped part way. */
 export const ERROR_TYPES = {
@@ -189,6 +261,10 @@ export const ERROR_TYPES = {
   ValueError: ["Value error", "while", "A value was the right kind but couldn't be used, like turning the text \"ten\" into a number with int()."],
   ZeroDivisionError: ["Zero division error", "while", "The program divided by zero, which isn't possible."],
   AttributeError: ["Attribute error", "while", "The part after a dot doesn't exist, like display.scrol instead of display.scroll."],
+  IndexError: ["Index error", "while", "The program asked for a position in a list or some text that isn't there. Positions start at 0."],
+  OSError: ["File error", "while", "A file couldn't be used: it doesn't exist yet, or it was opened in the wrong mode."],
+  ImportError: ["Import error", "while", "An import line named a module, or something in a module, that doesn't exist."],
+  RuntimeError: ["Runtime error", "while", "Python had to stop the program, here because a function kept calling itself."],
   EOFError: ["Out of input", "while", "The program asked for more input than it was given."],
   Timeout: ["Never finished", "stopped", "The program kept going for too long, so the simulator stopped it. This isn't a Python error: it's usually a loop that never ends."]
 };
@@ -218,12 +294,16 @@ export function errorHelp(err, lines) {
   const gap = simulatorGap(err, lines);
   if (gap) return `<strong>${esc(err.type)} on line ${n}.</strong> ${notSimulated(gap)}`;
   switch (err.type) {
-    case "SyntaxError": help = syntax(t, n); break;
+    case "SyntaxError": help = syntax(t, n, err.msg); break;
     case "IndentationError": help = indentation(err.msg, lines, n); break;
     case "NameError": help = nameError((err.msg.match(/name '(\w+)'/) || [])[1] || "", lines, n); break;
     case "AttributeError": help = attributeError(err.msg, lines, n); break;
     case "TypeError": help = typeError(err.msg, lines, n); break;
-    case "ValueError": help = valueError(err.msg); break;
+    case "ValueError": help = valueError(err.msg, t); break;
+    case "IndexError": help = indexError(err.msg, n); break;
+    case "OSError": help = osError(err.msg, t, n); break;
+    case "ImportError": help = importError(err.msg); break;
+    case "RuntimeError": help = `A function keeps calling itself and never stops. Check it has a way to finish without calling itself again.`; break;
     case "ZeroDivisionError": help = `Line ${n} divides by zero, which isn't possible. Check the number after ${c("/")} or ${c("%")}: print it on the line before to see its value.`; break;
     default: help = "Read the message in the Serial pane, fix that line and run it again.";
   }

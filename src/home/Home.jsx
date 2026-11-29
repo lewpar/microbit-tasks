@@ -26,14 +26,12 @@ function readState() {
   });
 }
 
-// Links straight to an activity. React labs open the activity itself; the original pages only know topics.
-const REACT_LABS = new Set(["loops-lab", "practice-assessment", "practice-assessment-2"]);
+// Links straight to an activity: "#topic/activity" (Plan It, Code It names its steps without the scenario prefix)
 function actHref(lab, topic, act) {
   const base = `${lab.folder}/index.html#${topic.id}`;
   if (!act) return base;
-  if (REACT_LABS.has(lab.folder)) return `${base}/${act.id}`;
   if (lab.folder === "plan-code-lab") return `${base}/${act.id.slice(topic.id.length + 1)}`;
-  return base;
+  return `${base}/${act.id}`;
 }
 
 export default function Home() {

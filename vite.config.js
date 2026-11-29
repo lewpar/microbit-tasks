@@ -12,7 +12,12 @@ export default defineConfig({
     rollupOptions: {
       input: {
         home: resolve(__dirname, "index.html"),
+        "practice-lab": resolve(__dirname, "practice-lab/index.html"),
+        "selection-lab": resolve(__dirname, "selection-lab/index.html"),
         "loops-lab": resolve(__dirname, "loops-lab/index.html"),
+        "datatypes-strings-lab": resolve(__dirname, "datatypes-strings-lab/index.html"),
+        "lists-lab": resolve(__dirname, "lists-lab/index.html"),
+        "file-lab": resolve(__dirname, "file-lab/index.html"),
         "plan-code-lab": resolve(__dirname, "plan-code-lab/index.html"),
         "practice-assessment": resolve(__dirname, "practice-assessment/index.html"),
         "practice-assessment-2": resolve(__dirname, "practice-assessment-2/index.html")

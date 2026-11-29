@@ -61,7 +61,7 @@ export function Activity({ act, done, eyebrow, children }) {
         </div>
         <span className={cx("status", done && "done")}>{done ? "Done" : "To do"}</span>
       </header>
-      <p className="brief">{act.brief}</p>
+      {act.brief && <p className="brief">{act.brief}</p>}
       {children}
     </article>
   );
@@ -117,15 +117,16 @@ export function Vars({ vars, changed, tick }) {
 
 /* Numbered, highlighted code.
    cur: line being run · conds: { line: true/false } tags · tags: { line: [{ cls, text }] }
-   lineClass: { line: "wrongpick" } · onPick(n): makes non-blank lines clickable · flash: { line, key }
+   lineClass: { line: "wrongpick" } · onPick(n): makes non-blank lines clickable · flash: { line, key } or { lines: [..], key }
+   prefix(n): an element put before line n's number (an indent button, say)
    Keyboard: the code is one Tab stop; ↑ ↓ move between lines (see useCodeLines), Enter or Space picks. */
-export function CodeView({ lines, highlight = hl, cur = 0, conds, tags, lineClass, onPick, flash }) {
+export function CodeView({ lines, highlight = hl, cur = 0, conds, tags, lineClass, onPick, flash, prefix }) {
   const lineProps = useCodeLines(lines, highlight === psHl);
   return (
     <ol className="code" aria-label={CODE_HINT + (onPick ? " Press Enter to choose a line." : "")}>
       {lines.map((ln, i) => {
         const n = i + 1, pick = onPick && ln.trim();
-        const flashing = flash && flash.line === n;
+        const flashing = flash && (flash.line === n || (flash.lines && flash.lines.includes(n)));
         return (
           <li
             key={flashing ? `${i}-f${flash.key}` : i}
@@ -133,6 +134,7 @@ export function CodeView({ lines, highlight = hl, cur = 0, conds, tags, lineClas
             {...lineProps(i, pick ? { onKeyDown: e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(n); } } } : {})}
             {...(pick ? { role: "button", onClick: () => onPick(n) } : {})}
           >
+            {prefix && prefix(n)}
             <span className="ln">{n}</span>
             <code dangerouslySetInnerHTML={{ __html: highlight(ln) || " " }} />
             {conds && n in conds && <span className={"tag ctag " + (conds[n] ? "true" : "false")}>{conds[n] ? "True" : "False"}</span>}

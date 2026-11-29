@@ -72,13 +72,16 @@ for (const slug of labs) {
   });
 
   for (const [id, { kind, data }] of Object.entries(activities)) {
-    for (const [i, rd] of data.entries()) {
+    // One-off activities (data: null) keep their data in the lab's custom.jsx; some kinds take one settings object
+    const rounds = Array.isArray(data) ? data : data ? [data] : [];
+    for (const [i, rd] of rounds.entries()) {
       const at = `${id} round ${i + 1} (${kind})`;
       const shown = rd.lines && kind !== "BugHunt" ? MB_HEAD.concat(rd.lines) : rd.lines;
       if (shown) tips(shown, false, at);
       if (rd.ps) tips(rd.ps, true, at);
       if (rd.src) tips(rd.src, false, at);
-      if (rd.code) tips(rd.code.split("\n"), false, at);
+      if (typeof rd.code === "string") tips(rd.code.split("\n"), false, at);
+      else if (Array.isArray(rd.code)) tips(rd.code, false, at);
       if (rd.options) rd.options.forEach(o => tips(o, false, at));
 
       if (kind === "BugHunt" || kind === "PseudoBug") {
@@ -156,9 +159,16 @@ const BROKEN = [
   [['print("hi)'], "no closing quote"],
   [['print("hi"))'], "extra <code>)</code>"],
   [["whlie True:", "    pass"], "Did you mean <code>while</code>"],
-  [["nums = [1, 2]"], "doesn't run lists yet"],
-  [['print(len("hi"))'], "doesn't run <code>len()</code> yet"],
-  [['name = "a"', "print(name.upper())"], "doesn't run <code>.upper()</code> yet"],
+  [["nums = [10, 20, 30]", "print(nums[3])"], "Counting starts at 0"],
+  [['with open("notes.txt", "r") as file:', "    print(file.read())"], "no file called <code>notes.txt</code>"],
+  [['name = "a"', "print(name.uper())"], "Did you mean <code>.upper()</code>"],
+  [['with open("a.txt", "w") as file:', '    file.write("x")', "print(listdir())"], "<code>from os import *</code>"],
+  [["score = 7", 'with open("s.txt", "w") as file:', "    file.write(score)"], "<code>str()</code>"],
+  [['with open("a.txt", "w") as file:', '    file.write("x")', "    print(file.read())"], "open it again with <code>\"r\"</code>"],
+  [['pets = ["cat", "dog"]', 'pets.remove("fish")'], "couldn't find that item"],
+  [["nums = []", "nums.pop()"], "nothing for <code>pop()</code>"],
+  [["def double(n):", "    return n * 2", "print(double(2, 3))"], "needs 1 value"],
+  [["print(len(5))"], "<code>len(str(n))</code>"],
   [["count = 0", "count++"], "no <code>++</code>"],
   [["for i = 0 to 4:", "    print(i)"], "<code>for i in range(5):</code>"],
   [["n = 5", "n()"], "holds a number, not a function"],

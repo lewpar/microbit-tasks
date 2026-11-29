@@ -1,15 +1,15 @@
 # ICTPRG302 Python Labs (React)
 
-A React + Vite version of the labs in `../ICTPRG302-Python-Labs`. The **home page** and the **Loops Lab** are
-React; the other five labs are still the original pages, copied into `public/` so every link works. The
-**Plan It, Code It** lab exists only here (see below).
+A React + Vite version of the labs in `../ICTPRG302-Python-Labs`. The home page and every lab are React: the
+six course labs (Practice, Selection, Loops, Data Types & Strings, Lists, File) and the labs that exist only
+here: **Plan It, Code It** (see below) and Practice 1 and 2.
 
 ```sh
 npm install
 npm run dev        # http://localhost:5173/ (home page)
 npm run build      # static site in dist/ (upload dist/ to the website or LMS)
 npm run check      # check every React lab's content: answers, solutions, tooltips (no browser needed)
-npm run sync       # refresh the home page data and the not-yet-ported labs from the original course
+npm run sync       # refresh the home page lab list from the original course
 ```
 
 Run `npm run check` after editing a lab's `content.js`. It lists anything a student couldn't finish
@@ -25,25 +25,28 @@ localStorage keys as the original pages.
 | Questions, programs, flowcharts, challenges | `src/labs/<lab>/content.js` |
 | Topic intros, activity titles and order | `topics` in the same `content.js` |
 | How an activity type behaves | `src/activities/*.jsx` (the `kind` in content.js picks the component) |
+| A lab's one-off activities (Practice and Selection labs) | `src/labs/<lab>/custom.jsx`, by activity id (content.js has `{ kind: "<id>", data: null }` for each) |
 | Colours and layout | `src/styles.css` (copied from the original page) |
 | The lab frame: top bar, sidebar of contents, Print & reset menu, previous/next | `src/components/Shell.jsx` (used by `src/LabPage.jsx` and the Plan It, Code It lab) |
 | The Python simulator | `src/lib/python.js` |
 | What the hover tooltip says about a line of code | `src/lib/explain.js` (Python and pseudocode), used by every lab |
-| Tooltips and changes on the not-yet-ported labs | `src/original/code-tips.js`, then run `npm run sync` |
-| Next buttons and the end-of-topic bar on the not-yet-ported labs | `src/original/lab-nav.js`, then run `npm run sync` |
 | The help shown when a student's code has an error | `src/lib/errorHelp.js` (tested by `npm run check`) |
 | How a "Code it here" challenge is checked | `check:` on the challenge in `content.js` (helpers in `src/lib/checks.js`) |
 | Home page layout and wording | `src/home/Home.jsx`, `src/home/home.css` |
-| The colour theme button (System / Light / Dark) | `src/lib/theme.js`; the button is `src/components/ThemeToggle.jsx` on React pages and `src/original/theme.js` on the not-yet-ported labs (then run `npm run sync`) |
+| The colour theme button (System / Light / Dark) | `src/lib/theme.js`; the button is `src/components/ThemeToggle.jsx` |
 | Home page lab list, outcomes, slides | rebuild the original course, then `node tools/sync-home.mjs` |
 
 ## Porting another lab
 
-1. `node tools/extract-lab.mjs selection-lab` writes `src/labs/selection-lab/content.js` from the original page.
-2. `node tools/sync-home.mjs` removes that lab's original copy from `public/`.
-3. Copy `src/labs/loops-lab/main.jsx` and `loops-lab/index.html` for the new lab, and add it to `input` in `vite.config.js`.
-4. Any activity `kind` that isn't in `src/activities/index.js` yet (Parsons puzzles, button and sensor
-   programs, flowchart building ...) needs a component. The original page's `make<Kind>` function is the spec.
+Every course lab is ported. If the original course gains a lab, `npm run sync` lists it as MISSING. Then:
+
+1. `node tools/extract-lab.mjs <lab>` writes `src/labs/<lab>/content.js` from the original page.
+   Activities the page builds with a one-off script come out as `{ kind: "<id>", data: null }`.
+2. Copy `src/labs/loops-lab/main.jsx` and `loops-lab/index.html` for the new lab, and add it to `input` in
+   `vite.config.js`. For one-off activities, copy `src/labs/selection-lab/main.jsx` instead and write them in
+   `src/labs/<lab>/custom.jsx`.
+3. Any activity `kind` that isn't in `src/activities/index.js` yet needs a component. The original page's
+   `make<Kind>` function is the spec.
 
 ## Code it here
 

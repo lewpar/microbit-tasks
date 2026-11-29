@@ -1,0 +1,11 @@
+/* Practice Lab one-off activities. Most of their look comes from the shared classes in styles.css. */
+
+/* e1: the indent buttons sit before the line numbers, so move the current-line marker clear of them */
+ol.code li .indent-btn ~ .ln, ol.code li .indent-pad ~ .ln { position: relative; }
+ol.code li.cur .indent-btn ~ .ln::before, ol.code li.cur .indent-pad ~ .ln::before { left: 0; }
+
+/* f4: the check buttons and the board side by side under the puzzle */
+.act[data-act="f4"] .split { align-items: center; }
+
+/* v2: the wait_time slider */
+.act[data-act="v2"] input[type="range"] { accent-color: var(--accent); }

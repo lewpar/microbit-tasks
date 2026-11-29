@@ -1,0 +1,14 @@
+/* Selection Lab one-off activities. Most styles (sensors, speaker, slider row, indent buttons) are shared in styles.css. */
+
+/* Speaker panel: title on the left, the sound switch on the right */
+.sel-panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.sel-panel-head .panel-title { margin: 0; }
+.sel-panel-head .sound-btn { padding: 3px 10px; font-size: .78rem; }
+
+/* The clap result next to the Clap button */
+.sensor-row .tip { color: var(--muted); font: 600 .85rem var(--f-mono); }
+
+.sound-btn:focus-visible, .indent-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Same width as the indent buttons (they use a 12px font), so moved and fixed lines line up */
+[data-act="l1"] .indent-pad { font-size: 12px; }

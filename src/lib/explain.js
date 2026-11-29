@@ -82,6 +82,10 @@ function condWords(src, notes) {
   if (s === "True") return "always True";
   if (s === "False") return "always False";
   if (/^a loud sound/.test(s)) return s;
+  for (const [sep, words] of [[" not in ", "is not in"], [" in ", "is in"]]) {
+    const parts = topSplit(s, sep);
+    if (parts.length === 2) return `${parts[0].trim()} ${words} ${parts[1].trim()}`;
+  }
   const m = s.match(/^(.+?)\s*(<=|>=|==|!=|<|>)\s*(.+)$/);
   if (m) { if (OP_NOTES[m[2]]) notes.add(OP_NOTES[m[2]]); return `${m[1].trim()} ${OPS[m[2]]} ${m[3].trim()}`; }
   return `${s} is True`;
@@ -165,6 +169,12 @@ const NOTES = [
   [/\.lower\(\)/, ".lower() gives a copy in small letters."],
   [/\.replace\(/, ".replace(a, b) gives a copy with every a swapped for b."],
   [/\.read\(\)/, ".read() gives everything in the file as one piece of text."],
+  [/\.readlines\(\)/, ".readlines() gives a list with one piece of text for each line of the file."],
+  [/\.strip\(\)/, ".strip() gives a copy without spaces or new lines at the start and end."],
+  [/\.split\(/, ".split() cuts text into a list of pieces."],
+  [/\s(not\s+)?in\s/, "in checks whether an item is in a list (or some text is inside other text)."],
+  [/\bmin\(/, "min() gives the smallest item."],
+  [/\bmax\(/, "max() gives the biggest item."],
   [/\blistdir\(\)/, "listdir() gives a list of the names of the files saved on the micro:bit."],
   [/\w\[[^\]]+\]/, "[ ] picks one item by its index, counting from 0."],
   [/\s%\s/, "% gives the remainder after dividing."],
@@ -243,6 +253,9 @@ function pyLine(raw, lines, i) {
     return `Opens the file ${m[1]} ${how}. Inside the indented lines below, the open file is called ${m[3]}. When they finish, Python closes the file and saves it.`;
   }
   if ((m = t.match(/^(\w+)\.write\((.*)\)$/))) return `Writes ${m[2] || "nothing"} into the open file. Only what you write goes in: a new line needs \\n.${notesFor(m[2])}`;
+  if ((m = t.match(/^(\w+)\.close\(\)$/))) return `Closes the file ${m[1]}, so it's saved and can't be used again until it's opened.`;
+  if ((m = t.match(/^(\w+)\.sort\(\)$/))) return `Puts the list ${m[1]} in order, smallest first. It changes the list itself.`;
+  if ((m = t.match(/^(\w+)\.reverse\(\)$/))) return `Turns the list ${m[1]} back to front. It changes the list itself.`;
   if ((m = t.match(/^(\w+)\.append\((.*)\)$/))) return `Adds ${m[2] || "an item"} to the end of the list ${m[1]}.`;
   if ((m = t.match(/^(\w+)\.insert\((.*)\)$/))) { const [at, x] = splitArgs(m[2]); return `Puts ${x ?? "an item"} into the list ${m[1]} at index ${at ?? "?"}, moving the items after it along one place.`; }
   if ((m = t.match(/^(\w+)\.remove\((.*)\)$/))) return `Removes the first item equal to ${m[2] || "?"} from the list ${m[1]}.`;
@@ -251,6 +264,7 @@ function pyLine(raw, lines, i) {
   if ((m = t.match(/^(\w+)\[(.+?)\]\s*=(?!=)\s*(.+)$/))) return `Changes the item at index ${m[2]} of the list ${m[1]} (counting from 0) to ${m[3]}.${notesFor(m[3])}`;
   if (t === "break") return "Leaves the loop straight away. The program carries on after the loop.";
   if (t === "pass") return "Does nothing. It holds a place where Python needs at least one line.";
+  if (t === "...") return "Stands for lines that aren't shown here, to keep the example short. (Python treats ... on its own like pass: it does nothing.)";
 
   // count = count + 1, count += 1
   if ((m = t.match(/^(\w+)\s*=\s*\1\s*([+\-*/])\s*(.+)$/)) || (m = t.match(/^(\w+)\s*([+\-*/])=\s*(.+)$/))) {
@@ -326,6 +340,11 @@ function psLine(t) {
   if ((m = t.match(/^CALL (\w+)(?: WITH (.+))?$/))) return `Runs the function ${m[1]}${m[2] ? `, giving it ${m[2]}` : ""}. In Python: ${m[1]}(${m[2] || ""}).`;
   if ((m = t.match(/^RETURN (.+)$/))) return `Sends ${m[1]} back to where the function was called, and ends the function. In Python: return.`;
   if ((m = t.match(/^ADD (.+) TO THE END OF (\w+)$/))) return `Adds ${m[1]} to the end of the list ${m[2]}. In Python: ${m[2]}.append(${m[1]}).`;
+  if ((m = t.match(/^PUT (.+) AT THE FRONT OF (\w+)$/))) return `Puts ${m[1]} at the start of the list ${m[2]} (index 0), moving every other item along one place. In Python: ${m[2]}.insert(0, ${m[1]}).`;
+  if ((m = t.match(/^PUT (.+) AT INDEX (\S+) OF (\w+)$/i))) return `Puts ${m[1]} into the list ${m[3]} at index ${m[2]}, moving the items after it along one place. In Python: ${m[3]}.insert(${m[2]}, ${m[1]}).`;
+  if ((m = t.match(/^CHANGE THE ITEM AT INDEX (\S+) OF (\w+) TO (.+)$/i))) return `Replaces the item at index ${m[1]} of the list ${m[2]} (counting from 0) with ${m[3]}. The list stays the same length. In Python: ${m[2]}[${m[1]}] = ${m[3]}.`;
+  if ((m = t.match(/^TAKE THE LAST ITEM OFF (\w+)$/i))) return `Removes the last item from the list ${m[1]}. In Python: ${m[1]}.pop().`;
+  if ((m = t.match(/^TAKE THE ITEM AT INDEX (\S+) OFF (\w+)$/i))) return `Removes the item at index ${m[1]} from the list ${m[2]}. In Python: ${m[2]}.pop(${m[1]}).`;
   if ((m = t.match(/^REMOVE (.+) FROM (\w+)$/))) return `Removes ${m[1]} from the list ${m[2]}. In Python: ${m[2]}.remove(${m[1]}).`;
   if ((m = t.match(/^OPEN (\S+) FOR (READING|WRITING|APPENDING)$/))) return `Opens the file ${m[1]} for ${m[2].toLowerCase()}.${m[2] === "WRITING" ? " Writing starts with an empty file." : ""} In Python: with open("${m[1]}", "${m[2][0].toLowerCase()}") as file:.`;
   if ((m = t.match(/^WRITE (.+)$/))) return `Writes ${m[1]} into the open file.${/⏎/.test(m[1]) ? " ⏎ means a new line (\\n in Python)." : ""}${/AS TEXT/.test(m[1]) ? " AS TEXT means turn it into text first: str() in Python." : ""}`;

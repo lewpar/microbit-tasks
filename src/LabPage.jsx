@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as KINDS from "./activities/index.js";
 import Challenges from "./components/Challenges.jsx";
 import CodeLab from "./components/CodeLab.jsx";
@@ -59,6 +59,8 @@ function placeFromHash(views) {
 
 export default function LabPage({ lab }) {
   const { meta, topics, activities, challenges } = lab;
+  // A lab can add its own one-off activity components (lab.kinds), named by the kind in content.js
+  const kinds = useMemo(() => ({ ...MEMO, ...Object.fromEntries(Object.entries(lab.kinds || {}).map(([k, C]) => [k, memo(C)])) }), [lab.kinds]);
   const [done, updateDone] = useStoredSet(meta.key);
   const [chDone, updateCh] = useStoredSet(meta.chKey || meta.key + "-challenges");
   const code = useCodeStore(meta.key.replace(/-progress$/, "") + "-code");
@@ -134,15 +136,15 @@ export default function LabPage({ lab }) {
               <TopicIntro topic={t} done={done} onGo={v => go(t.id, v)} build={list ? list.length : 0} />
             </section>
             {t.acts.map((a, i) => {
-              const { kind, data } = activities[a.id];
-              const Comp = MEMO[kind];
+              const { kind, data, extra } = activities[a.id];
+              const Comp = kinds[kind];
               if (!Comp) throw new Error(`No activity component called ${kind} (activity ${a.id})`);
               const showing = here && place.view === a.id;
               return (
                 <div key={a.id} hidden={!showing}>
                   {t.reqs && <Reqs reqs={t.reqs} />}
                   <Activity act={a} done={done.has(a.id)} eyebrow={`${t.title} · ${i + 1} of ${t.acts.length}`}>
-                    <Comp act={a} data={data} onDone={onDone[a.id]} visible={showing} />
+                    <Comp act={a} data={data} extra={extra} onDone={onDone[a.id]} visible={showing} />
                   </Activity>
                 </div>
               );

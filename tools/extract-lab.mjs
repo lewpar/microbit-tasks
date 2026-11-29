@@ -2,12 +2,15 @@
 
 Usage (from this folder):
     node tools/extract-lab.mjs loops-lab
-        Reads ../ICTPRG302-Python-Labs/loops-lab/index.html and writes src/labs/loops-lab/content.js.
+        Reads ../ICTPRG302-Python-Labs/loops-lab/index.html (or, without that folder, the copy in
+        public/loops-lab/) and writes src/labs/loops-lab/content.js.
     node tools/extract-lab.mjs loops-lab --out some/folder
         Writes some/folder/content.js instead (for checking a lab without starting its port).
 
 The activity data (rounds, quizzes, flowcharts, challenges) is copied as written, so it keeps
 its helper calls (P_, D_, W_ ...). Topic intros and activity titles come from the page's HTML.
+Activities the page builds with its own one-off script instead of a make<Kind> call get
+{ kind: "<id>", data: null }: the lab supplies a component for each in its own custom.jsx.
 Run it once per lab when porting; after that, edit content.js directly.
 */
 import fs from "node:fs";
@@ -16,10 +19,11 @@ import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..");
-const SRC = path.resolve(ROOT, "../ICTPRG302-Python-Labs");
+const COURSE = path.resolve(ROOT, "../ICTPRG302-Python-Labs");
 
 const slug = process.argv[2];
 if (!slug) { console.error("Usage: node tools/extract-lab.mjs <lab-folder>"); process.exit(1); }
+const SRC = fs.existsSync(path.join(COURSE, slug, "index.html")) ? COURSE : path.join(ROOT, "public");
 const html = fs.readFileSync(path.join(SRC, slug, "index.html"), "utf8");
 
 const fail = msg => { console.error(`${slug}: ${msg}`); process.exit(1); };
@@ -43,7 +47,10 @@ for (const m of html.matchAll(/<button class="tab"[^>]*data-topic="([^"]+)">([^<
 const topics = [];
 for (const m of html.matchAll(/<section class="topic" id="([^"]+)"[^>]*>([\s\S]*?)\n<\/section>/g)) {
   const [, id, body] = m;
-  const intro = inner(body, /<div class="intro">([\s\S]*?)<\/ul>\s*<\/div>/) || fail(`no intro in ${id}`);
+  // The intro runs from its <div> to the first activity (some intros have a list of key code lines, some don't)
+  const introAt = body.indexOf('<div class="intro">');
+  if (introAt < 0) fail(`no intro in ${id}`);
+  const intro = body.slice(introAt, body.indexOf("<article", introAt));
   const acts = [...body.matchAll(/<article class="act" data-act="([^"]+)">([\s\S]*?)<\/article>/g)].map(([, aid, a]) => {
     const act = {
       id: aid,
@@ -77,30 +84,71 @@ for (const m of html.matchAll(/<section class="topic" id="([^"]+)"[^>]*>([\s\S]*
   topics.push(topic);
 }
 
-/* ---------- activity data: every make<Kind>($('[data-act="id"]'), DATA, "id"); ---------- */
-const lines = html.split("\n");
-const startIdx = lines.findIndex(l => /^make\w+\(\$\('\[data-act=/.test(l));
-const chIdx = lines.findIndex(l => l.startsWith("const CHALLENGES = {"));
-if (startIdx < 0) fail("no activity calls found");
-const actEnd = chIdx > -1 ? chIdx : lines.findIndex((l, i) => i > startIdx && /^\/\* -+ start -+ \*\//.test(l));
-let body = lines.slice(startIdx, actEnd).join("\n").replace(/\n\/\* -+ ON A REAL MICRO:BIT -+ \*\/\s*$/, "");
-const kinds = {};
-body = body
-  .replace(/^make(\w+)\(\$\('\[data-act="([^"]+)"\]'\), (\[|\{)/gm, (m, kind, id, open) => { kinds[id] = kind; return `  ${id}: { kind: "${kind}", data: ${open}`; })
-  .replace(/^(\]|\}), "([^"]+)"\);$/gm, (m, close, id) => { if (!kinds[id]) fail(`unmatched close for ${id}`); return `${close} },`; })
-  .replace(/^\/\* -+ ([A-Z :.!]+?) -+ \*\/$/gm, "  // $1");
+/* ---------- activity data: every make<Kind>($('[data-act="id"]'), DATA, "id", ...extra); ---------- */
+// Read one JavaScript expression from src at i, stopping at a top-level "," or ")" (strings, comments and brackets skipped)
+function readExpr(src, i) {
+  const start = i;
+  let depth = 0;
+  while (i < src.length) {
+    const c = src[i];
+    if (c === '"' || c === "'" || c === "`") {
+      i++;
+      while (i < src.length && src[i] !== c) { if (src[i] === "\\") i++; i++; }
+    } else if (c === "/" && src[i + 1] === "/") { while (i < src.length && src[i] !== "\n") i++; continue; }
+    else if (c === "/" && src[i + 1] === "*") { i = src.indexOf("*/", i + 2) + 1; }
+    else if ("([{".includes(c)) depth++;
+    else if (")]}".includes(c)) { if (depth === 0) break; depth--; }
+    else if ((c === "," || c === ";") && depth === 0) break;
+    i++;
+  }
+  return { text: src.slice(start, i).trim(), end: i };
+}
+const kinds = {}, entries = {};
+for (const m of html.matchAll(/^\s*make(\w+)\(\$\('\[data-act="([^"]+)"\]'\), /gm)) {
+  const [, kind, id] = m;
+  const args = [];
+  let i = m.index + m[0].length;
+  for (;;) {
+    const a = readExpr(html, i);
+    args.push(a.text);
+    i = a.end;
+    if (html[i] === ")") break;
+    i++; // past the comma
+  }
+  if (args[1] !== `"${id}"`) fail(`make${kind} for ${id} doesn't pass "${id}" as its id`);
+  kinds[id] = kind;
+  const data = args[0].replace(/\n/g, "\n  ");
+  entries[id] = `  ${id}: { kind: "${kind}", data: ${data}${args.length > 2 ? `, extra: [${args.slice(2).join(", ")}]` : ""} }`;
+}
 const allIds = topics.flatMap(t => t.acts.map(a => a.id));
-for (const id of allIds) if (!kinds[id]) fail(`no data for activity ${id}`);
-body = body.split("\n").map(l => (/^  (\w+: \{ kind|\/\/)/.test(l) || !l ? l : "  " + l)).join("\n");
+const custom = allIds.filter(id => !kinds[id] && new RegExp(`const root = \\$\\('\\[data-act="${id}"\\]'\\)`).test(html));
+for (const id of allIds) if (!kinds[id] && !custom.includes(id)) fail(`no data for activity ${id}`);
+let body = allIds.filter(id => kinds[id]).map(id => entries[id]).join(",\n");
+
+// Page-level constants the data uses (const TYPES = [...];), copied in above the activities
+const PAGE_ONLY = new Set(["MB_HEAD", "T_", "P_", "S_", "IO_", "D_", "J_", "W_", "CH_", "BRK", "EXIT_NO", "KEY", "CH_KEY", "TOPICS", "CANCEL", "BREAK", "IMAGES", "FONT", "DUNDER", "STR_METHODS", "LIST_METHODS", "FILE_METHODS", "BUILTINS", "CHALLENGES", "PS_KEYWORDS"]);
+// (and constants those constants use), in page order
+const defs = [];
+for (const m of html.matchAll(/^const ([A-Z][A-Z0-9_]*) = /gm)) {
+  if (PAGE_ONLY.has(m[1]) || defs.some(d => d.name === m[1])) continue;
+  defs.push({ name: m[1], text: `const ${m[1]} = ${readExpr(html, m.index + m[0].length).text};` });
+}
+const used = new Set();
+for (let grew = true; grew;) {
+  grew = false;
+  const src = body + defs.filter(d => used.has(d.name)).map(d => d.text).join("\n");
+  for (const d of defs) if (!used.has(d.name) && new RegExp(`\\b${d.name}\\b`).test(src)) { used.add(d.name); grew = true; }
+}
+const consts = defs.filter(d => used.has(d.name)).map(d => d.text);
 
 let challenges = "{}";
-if (chIdx > -1) {
-  const end = lines.findIndex((l, i) => i > chIdx && l === "};");
-  challenges = lines.slice(chIdx, end + 1).join("\n").replace(/^const CHALLENGES = /, "").replace(/;$/, "");
-}
+const chAt = html.search(/^const CHALLENGES = \{/m);
+if (chAt > -1) challenges = readExpr(html, html.indexOf("{", chAt)).text;
 
-const helpers = ["T_", "P_", "S_", "IO_", "D_", "J_", "W_", "CH_", "BRK", "EXIT_NO"].filter(h => new RegExp(`\\b${h}\\b`).test(body));
-const usesHead = /\bMB_HEAD\b/.test(body);
+const helpers = ["T_", "P_", "S_", "IO_", "D_", "J_", "W_", "CH_", "BRK", "EXIT_NO"].filter(h => new RegExp(`\\b${h}\\b`).test(body + consts.join("\n")));
+const usesHead = /\bMB_HEAD\b/.test(body + consts.join("\n"));
+// Some activities explain an answer with text built by a function that escapes HTML
+const usesEsc = /\besc\(/.test(body + consts.join("\n"));
 const meta = {
   slug,
   brand,
@@ -114,13 +162,13 @@ const meta = {
 const out = `// Content for the ${meta.title}.
 // First generated from ${slug}/index.html by tools/extract-lab.mjs; edit this file directly from now on.
 // Each activity is { kind, data }: kind picks the component in src/activities, data is its rounds or questions.
-${helpers.length ? `import { ${helpers.join(", ")} } from "../../lib/flowchart.js";\n` : ""}${usesHead ? `import { MB_HEAD } from "../../lib/python.js";\n` : ""}
+${helpers.length ? `import { ${helpers.join(", ")} } from "../../lib/flowchart.js";\n` : ""}${usesHead ? `import { MB_HEAD } from "../../lib/python.js";\n` : ""}${usesEsc ? `import { esc } from "../../lib/highlight.js";\n` : ""}
 export const meta = ${JSON.stringify(meta, null, 2)};
 
 export const topics = ${JSON.stringify(topics, null, 2)};
 
-export const activities = {
-${body.replace(/,\s*$/, "")}
+${consts.length ? consts.join("\n") + "\n\n" : ""}export const activities = {
+${custom.map(id => `  ${id}: { kind: "${id}", data: null }, // built by this lab's custom.jsx`).join("\n")}${custom.length ? "\n" : ""}${body}
 };
 
 export const challenges = ${challenges};
@@ -129,4 +177,4 @@ const outAt = process.argv.indexOf("--out");
 const dest = outAt > -1 ? path.resolve(process.argv[outAt + 1]) : path.join(ROOT, "src", "labs", slug);
 fs.mkdirSync(dest, { recursive: true });
 fs.writeFileSync(path.join(dest, "content.js"), out);
-console.log(`Wrote ${path.relative(ROOT, path.join(dest, "content.js"))}: ${topics.length} topics, ${allIds.length} activities (${[...new Set(Object.values(kinds))].join(", ")})`);
+console.log(`Wrote ${path.relative(ROOT, path.join(dest, "content.js"))} from ${path.relative(ROOT, SRC) || "."}: ${topics.length} topics, ${allIds.length} activities (${[...new Set(Object.values(kinds))].join(", ")})${custom.length ? `; one-off: ${custom.join(", ")}` : ""}`);
